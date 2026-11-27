@@ -4,7 +4,7 @@ import Card from '../components/Card';
 import Button from '../components/Button';
 import { yatraApi, centreApi } from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
-import { visibilityLabel } from '../utils/yatraAccess';
+import { visibilityLabel, managerNames } from '../utils/yatraAccess';
 
 // Super Admin: every yatra on the platform, with search, filters and paging
 
@@ -163,7 +163,7 @@ const AllYatras = () => {
                           <td data-label="Dates" style={{ ...td, whiteSpace: 'nowrap', fontSize: '0.9rem' }}>{formatDay(y.startDate)} – {formatDay(y.endDate)}</td>
                           <td data-label="Status" style={td}><span style={{ background: bg, color, padding: '3px 10px', borderRadius: '20px', fontSize: '0.75rem', fontWeight: 600 }}>{y.status}</span></td>
                           <td data-label="Fee" style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>₹{Number(y.registrationFee || 0).toLocaleString('en-IN')}</td>
-                          <td data-label="Manager" style={{ ...td, fontSize: '0.9rem' }}>{y.createdBy ? `${y.createdBy.firstName} ${y.createdBy.lastName}` : '—'}</td>
+                          <td data-label="Manager" style={{ ...td, fontSize: '0.9rem' }}>{managerNames(y) || '—'}</td>
                         </tr>
                       );
                     })}

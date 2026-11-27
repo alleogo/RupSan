@@ -4,13 +4,15 @@ const Centre = require("../models/Centre");
 const User = require("../models/User");
 const uploadImageToCloudinary = require("../utils/cloudinaryUploader");
 const { escapeRegex } = require("../utils/notify");
-const { canSeeYatra, canManageYatra, visibleYatraFilter, loadManageableYatra } = require("../utils/yatraAccess");
+const { canSeeYatra, canManageYatra, isMainManager, isCentreAdminOf, visibleYatraFilter, loadManageableYatra } = require("../utils/yatraAccess");
+const YatraManagerRequest = require("../models/YatraManagerRequest");
 
-// Yatra Controller - Yatras belong to their creator's centre; the creator chooses which other centres can see them
+// Yatra Controller - Yatras belong to their creator's centre; its managers choose which other centres can see them
 
 const EDITABLE_FIELDS = ["title", "description", "startDate", "endDate", "destination", "registrationFee", "upiId"];
 const populateYatra = (query) => query
     .populate("createdBy", "firstName lastName email centreId")
+    .populate("managers", "firstName lastName email")
     .populate("centre", "name")
     .populate("visibility.centres", "name");
 
@@ -147,7 +149,13 @@ exports.getYatraById = async (req, res) => {
         if (!yatra || !canSeeYatra(req.user, yatra)) {
             return res.status(404).json({ success: false, message: "Yatra not found" });
         }
-        return res.status(200).json({ success: true, yatra, canManage: canManageYatra(req.user, yatra) });
+        return res.status(200).json({
+            success: true,
+            yatra,
+            canManage: canManageYatra(req.user, yatra),
+            // Co-managers manage it but can't delete it
+            canDelete: isMainManager(req.user, yatra) || isCentreAdminOf(req.user, yatra)
+        });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }
@@ -208,7 +216,11 @@ exports.deleteYatra = async (req, res) => {
     try {
         const yatra = await loadManageableYatra(req, res, req.params.id);
         if (!yatra) return;
+        if (!isMainManager(req.user, yatra) && !isCentreAdminOf(req.user, yatra)) {
+            return res.status(403).json({ success: false, message: "Only the yatra's main manager or its centre's admins can delete it" });
+        }
         await yatra.deleteOne();
+        await YatraManagerRequest.updateMany({ yatra: yatra._id, status: "Pending" }, { status: "Cancelled", respondedAt: new Date() });
         return res.status(200).json({ success: true, message: "Yatra deleted successfully" });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });

@@ -4,10 +4,23 @@ const idOf = (value) => (value && value._id ? String(value._id) : value ? String
 
 export const userCentreId = (user) => idOf(user?.centreId);
 
-// The manager who created it, or an admin of its centre (any admin for yatras from before centres)
+// Its main manager or a co-manager
+export const isYatraManager = (user, yatra) => {
+  if (!user || !yatra) return false;
+  const me = String(user._id || user.id);
+  return idOf(yatra.createdBy) === me || (yatra.managers || []).some(m => idOf(m) === me);
+};
+
+// "Asha Rao" or "Asha Rao + Ravi Das" (main manager first, then co-managers)
+export const managerNames = (yatra) => [yatra?.createdBy, ...(yatra?.managers || [])]
+  .filter(m => m && m.firstName)
+  .map(m => `${m.firstName} ${m.lastName || ''}`.trim())
+  .join(' + ');
+
+// Its managers, or an admin of its centre (any admin for yatras from before centres)
 export const canManageYatra = (user, yatra) => {
   if (!user || !yatra) return false;
-  if (idOf(yatra.createdBy) === String(user._id || user.id)) return true;
+  if (isYatraManager(user, yatra)) return true;
   if (user.role !== 'Admin' || !userCentreId(user)) return false;
   return !yatra.centre || idOf(yatra.centre) === userCentreId(user);
 };

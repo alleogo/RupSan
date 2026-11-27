@@ -56,10 +56,10 @@ exports.registerForYatra = async (req, res) => {
             status: "Pending"
         });
 
-        // Notify the manager who created the yatra of the new enrollment request
-        const manager = await User.findById(yatra.createdBy).select("email firstName");
-        if (manager) {
-            const siteUrl = getSiteUrl(req);
+        // Notify the yatra's managers (main manager and co-managers) of the new enrollment request
+        const managers = await User.find({ _id: { $in: [yatra.createdBy, ...(yatra.managers || [])] } }).select("email firstName");
+        const siteUrl = getSiteUrl(req);
+        for (const manager of managers) {
             await mailSender(
                 manager.email,
                 `Yatra Enrollment Request: ${yatra.title}`,
@@ -88,7 +88,7 @@ exports.updateRegistrationDetails = async (req, res) => {
         const { amountToBePaid, paidOnline, paidCash, firstName, lastName } = req.body;
         console.log(`[updateRegistrationDetails] Updating registration: ${registrationId}, Amount: ${amountToBePaid}`);
 
-        const existing = await YatraRegistration.findById(registrationId).populate("yatra", "createdBy centre visibility");
+        const existing = await YatraRegistration.findById(registrationId).populate("yatra", "createdBy managers centre visibility");
         if (!existing) {
             return res.status(404).json({ success: false, message: "Registration not found" });
         }
@@ -132,7 +132,7 @@ exports.getYatraRegistrations = async (req, res) => {
         const { status } = req.query; // 'Pending' or 'Approved'
         console.log(`[getYatraRegistrations] Fetching registrations for Yatra: ${yatraId}, Status filter: ${status || 'All'}`);
 
-        const yatra = await Yatra.findById(yatraId).select("createdBy centre visibility");
+        const yatra = await Yatra.findById(yatraId).select("createdBy managers centre visibility");
         if (!yatra || !canSeeYatra(req.user, yatra)) {
             return res.status(404).json({ success: false, message: "Yatra not found" });
         }

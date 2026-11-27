@@ -55,6 +55,7 @@ if (process.env.VERCEL) {
 app.use("/api/v1/auth", require("./routes/auth"));
 app.use("/api/v1/user", require("./routes/user"));
 app.use("/api/v1/yatra", require("./routes/yatra"));
+app.use("/api/v1/yatra-managers", require("./routes/yatraManager"));
 app.use("/api/v1/registration", require("./routes/registration"));
 app.use("/api/v1/ticket", require("./routes/ticket"));
 app.use("/api/v1/expense", require("./routes/expense"));

@@ -36,6 +36,16 @@ export const yatraApi = {
   delete: (id) => api.delete(`/yatra/${id}`)
 };
 
+// A yatra's managers: hand over / share requests, and direct assignment by centre admins
+export const yatraManagerApi = {
+  get: (yatraId) => api.get(`/yatra-managers/${yatraId}`),
+  request: (yatraId, data) => api.post(`/yatra-managers/${yatraId}/requests`, data), // { to, mode: 'handover' | 'share' }
+  assign: (yatraId, data) => api.post(`/yatra-managers/${yatraId}/assign`, data),
+  removeCoManager: (yatraId, userId) => api.delete(`/yatra-managers/${yatraId}/co-managers/${userId}`),
+  incoming: () => api.get('/yatra-managers/requests/incoming'),
+  respond: (requestId, action) => api.post(`/yatra-managers/requests/${requestId}/${action}`) // accept | decline | cancel
+};
+
 export const expenseApi = {
   getAll: (yatraId) => api.get(`/expense/${yatraId}`),
   add: (data) => api.post('/expense/add', data),

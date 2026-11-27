@@ -6,7 +6,8 @@ import { yatraApi, expenseApi, ticketApi, registrationApi, reviewApi, getMediaUr
 import { AuthContext } from '../context/AuthContext';
 import AadharCardLink from '../components/AadharCardLink';
 import VisibilityPicker from '../components/VisibilityPicker';
-import { visibilityLabel, visibilityValue, userCentreId } from '../utils/yatraAccess';
+import { visibilityLabel, visibilityValue, userCentreId, managerNames } from '../utils/yatraAccess';
+import YatraManagersModal from '../components/YatraManagersModal';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 
 const YatraDetails = () => {
@@ -15,7 +16,9 @@ const YatraDetails = () => {
   const [activeTab, setActiveTab] = useState('expenses'); // 'expenses', 'tickets', 'registrationsLog', 'requests', 'reviews'
   
   const [yatra, setYatra] = useState(null);
-  const [canManage, setCanManage] = useState(false); // from the server: creator or an admin of the yatra's centre
+  const [canManage, setCanManage] = useState(false); // from the server: its managers or an admin of the yatra's centre
+  const [canDelete, setCanDelete] = useState(false); // co-managers manage but can't delete
+  const [isManagersOpen, setManagersOpen] = useState(false);
   const [expenses, setExpenses] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [registrationsLog, setRegistrationsLog] = useState([]);
@@ -82,6 +85,7 @@ const YatraDetails = () => {
         if (yatraRes.data.success) {
           setYatra(yatraRes.data.yatra);
           setCanManage(Boolean(yatraRes.data.canManage));
+          setCanDelete(Boolean(yatraRes.data.canDelete));
         }
 
         if (reviewRes?.data.success) {
@@ -328,6 +332,20 @@ const YatraDetails = () => {
     }
   };
 
+  // Reload the yatra after its managers change; close the managers window if I no longer manage it
+  const refreshYatra = async () => {
+    try {
+      const res = await yatraApi.getById(id);
+      if (!res.data.success) return;
+      setYatra(res.data.yatra);
+      setCanManage(Boolean(res.data.canManage));
+      setCanDelete(Boolean(res.data.canDelete));
+      if (!res.data.canManage) setManagersOpen(false);
+    } catch {
+      // The yatra may no longer be visible to me
+    }
+  };
+
   const handleDeleteYatra = async () => {
     if (!window.confirm('Are you sure you want to delete this Yatra? This action cannot be undone.')) return;
     try {
@@ -395,15 +413,17 @@ const YatraDetails = () => {
             <span style={metaChipStyle}>📅 {new Date(yatra.startDate).toLocaleDateString()} – {new Date(yatra.endDate).toLocaleDateString()}</span>
             <span style={metaChipStyle}>💰 ₹{Number(yatra.registrationFee || 0).toLocaleString('en-IN')}</span>
             <span style={metaChipStyle}>🌐 {visibilityLabel(yatra)}</span>
+            {managerNames(yatra) && <span style={metaChipStyle}>👤 {managerNames(yatra)}</span>}
           </div>
 
           {yatra.description && <p style={{ marginBottom: '20px' }}>{yatra.description}</p>}
 
-          {/* Edit / Delete - only for the yatra's own manager or admin */}
+          {/* Edit / Managers / Delete - for the yatra's managers and its centre's admins (co-managers can't delete) */}
           {isYatraOwner && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
               <Button variant="default" style={ownerBtnStyle} onClick={openEditYatra}>✏️ Edit Details</Button>
-              <Button variant="danger" style={ownerBtnStyle} onClick={handleDeleteYatra}>🗑️ Delete</Button>
+              <Button variant="default" style={ownerBtnStyle} onClick={() => setManagersOpen(true)}>👥 Managers</Button>
+              {canDelete && <Button variant="danger" style={ownerBtnStyle} onClick={handleDeleteYatra}>🗑️ Delete</Button>}
             </div>
           )}
 
@@ -896,6 +916,10 @@ const YatraDetails = () => {
           </div>
         </div>
       )}
+
+       {isManagersOpen && (
+         <YatraManagersModal yatraId={id} onClose={() => setManagersOpen(false)} onChanged={refreshYatra} />
+       )}
 
        {/* Enroll Modal */}
        {isEnrollModalOpen && (

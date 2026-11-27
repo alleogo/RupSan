@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { yatraApi, getImageUrl } from '../utils/api';
 import VisibilityPicker from '../components/VisibilityPicker';
-import { canManageYatra, userCentreId, visibilityLabel } from '../utils/yatraAccess';
+import { canManageYatra, isYatraManager, userCentreId, visibilityLabel, managerNames } from '../utils/yatraAccess';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 
 const YatraManagement = () => {
@@ -76,8 +76,9 @@ const YatraManagement = () => {
   };
 
   const activeYatras = yatras.filter(y => y.status === 'Upcoming' || y.status === 'Ongoing');
-  const myCreatedYatras = activeYatras.filter(y => y.createdBy && (y.createdBy._id === user?.id || y.createdBy._id === user?._id || y.createdBy === user?.id || y.createdBy === user?._id));
-  const otherActiveYatras = activeYatras.filter(y => !y.createdBy || (y.createdBy._id !== user?.id && y.createdBy._id !== user?._id && y.createdBy !== user?.id && y.createdBy !== user?._id));
+  // Yatras I manage (as main manager or co-manager), then the rest
+  const myCreatedYatras = activeYatras.filter(y => isYatraManager(user, y));
+  const otherActiveYatras = activeYatras.filter(y => !isYatraManager(user, y));
 
   if (loading) return <div style={{ padding: '24px', textAlign: 'center' }}>Loading...</div>;
 
@@ -111,7 +112,7 @@ const YatraManagement = () => {
           </p>
           {yatra.createdBy && (
             <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '3px' }}>
-              👤 Manager: {yatra.createdBy.firstName} {yatra.createdBy.lastName}
+              👤 {yatra.managers?.length ? 'Managers' : 'Manager'}: {managerNames(yatra)}
             </p>
           )}
           <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '3px' }}>🌐 {visibilityLabel(yatra)}</p>
@@ -142,10 +143,10 @@ const YatraManagement = () => {
           ) : null}
         </div>
 
-        {/* My Created Yatras Section */}
+        {/* Yatras I manage (main manager or co-manager) */}
         <div style={{ marginBottom: '40px' }}>
           <h2 style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            My Created Yatras
+            Yatras I Manage
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: '400' }}>({myCreatedYatras.length})</span>
           </h2>
           {myCreatedYatras.length > 0 ? (

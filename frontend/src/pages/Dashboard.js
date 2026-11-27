@@ -5,9 +5,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { yatraApi, transactionApi, authApi, registrationApi, userApi, settingsApi, getImageUrl } from '../utils/api';
 import ManagerAccessRequests from '../components/ManagerAccessRequests';
+import YatraManagerInvites from '../components/YatraManagerInvites';
 import AadharCardLink from '../components/AadharCardLink';
 import SuperAdminHome from '../components/SuperAdminHome';
-import { canManageYatra, visibilityLabel } from '../utils/yatraAccess';
+import { canManageYatra, visibilityLabel, managerNames } from '../utils/yatraAccess';
 import { YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 
 const Dashboard = () => {
@@ -114,7 +115,7 @@ const Dashboard = () => {
           </p>
           {yatra.createdBy && (
             <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '3px' }}>
-              👤 Manager: {yatra.createdBy.firstName} {yatra.createdBy.lastName}
+              👤 {yatra.managers?.length ? 'Managers' : 'Manager'}: {managerNames(yatra)}
             </p>
           )}
           <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '3px' }}>🌐 {visibilityLabel(yatra)}</p>
@@ -152,6 +153,9 @@ const Dashboard = () => {
                 <p>Welcome back, {user?.firstName}!</p>
               </div>
             </div>
+
+            {/* Requests from other managers to take over or co-manage their yatras */}
+            {user?.role === 'Manager' && <YatraManagerInvites />}
 
             {/* Two big section cards side by side; when only the Yatra card shows, it keeps the
                 same size (half the page) and sits in the centre */}

@@ -24,11 +24,14 @@ const yatraSchema = new mongoose.Schema({
         type: String,
         required: true,
     },
+    // The yatra's main manager (its creator, unless it was handed over)
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         required: true
     },
+    // Other managers who manage it alongside the main manager (added by request or by a centre admin)
+    managers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     // The centre the yatra belongs to (its creator's centre); null for yatras from before centres
     centre: {
         type: mongoose.Schema.Types.ObjectId,

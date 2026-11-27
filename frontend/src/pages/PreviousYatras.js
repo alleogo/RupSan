@@ -3,7 +3,7 @@ import Card from '../components/Card';
 import Button from '../components/Button';
 import { Link } from 'react-router-dom';
 import { yatraApi, getImageUrl } from '../utils/api';
-import { visibilityLabel } from '../utils/yatraAccess';
+import { visibilityLabel, managerNames } from '../utils/yatraAccess';
 import { YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 
 const PreviousYatras = () => {
@@ -48,7 +48,7 @@ const PreviousYatras = () => {
         </p>
         {yatra.createdBy && (
           <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '3px' }}>
-            👤 Manager: {yatra.createdBy.firstName} {yatra.createdBy.lastName}
+            👤 {yatra.managers?.length ? 'Managers' : 'Manager'}: {managerNames(yatra)}
           </p>
         )}
         <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '3px' }}>🌐 {visibilityLabel(yatra)}</p>
