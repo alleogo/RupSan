@@ -311,6 +311,141 @@ exports.changeUserRole = async (req, res) => {
     }
 };
 
+// Super Admin: change any detail of a user - name, email, phone, centre, role, manager approval and
+// verification. Role and centre changes keep everything consistent: admins are linked to (or unlinked
+// from) their centre, and access tied to the old role or centre (temporary manager access, open
+// manager-access requests, shared account access) ends. Passwords are not changed here.
+const ROLES_SET_BY_SUPER_ADMIN = ["Participant", "Manager", "Admin"];
+const MANAGER_STATUSES = ["Pending", "Approved", "Rejected"];
+const VERIFICATION_STATUSES = ["Unverified", "Pending", "Verified"];
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+exports.adminUpdateUser = async (req, res) => {
+    try {
+        const { makeAdmin } = require("./centre");
+        const bad = (message) => res.status(400).json({ success: false, message });
+        if (!mongoose.Types.ObjectId.isValid(req.params.userId)) return res.status(404).json({ success: false, message: "User not found" });
+        const user = await User.findById(req.params.userId).select("-password");
+        if (!user) return res.status(404).json({ success: false, message: "User not found" });
+        await syncTemporaryRole(user);
+
+        const body = req.body || {};
+        const text = (value, max) => String(value ?? "").trim().slice(0, max);
+        const set = {};
+        const changed = [];
+
+        // Name, email, phone
+        for (const [field, label] of [["firstName", "first name"], ["lastName", "last name"]]) {
+            if (body[field] === undefined) continue;
+            const value = text(body[field], 50);
+            if (!value) return bad(`Enter a ${label}`);
+            if (value !== user[field]) { set[field] = value; changed.push(label); }
+        }
+        if (body.email !== undefined) {
+            const value = text(body.email, 100);
+            if (!EMAIL_PATTERN.test(value)) return bad("Enter a valid email");
+            if (value.toLowerCase() !== String(user.email).toLowerCase()) {
+                const taken = await User.exists({ _id: { $ne: user._id }, email: new RegExp(`^${escapeRegex(value)}$`, "i") });
+                if (taken) return bad("Email is already in use by another account");
+            }
+            if (value !== user.email) { set.email = value; changed.push("email"); }
+        }
+        if (body.phoneNumber !== undefined) {
+            const value = text(body.phoneNumber, 20) || null;
+            if (value !== (user.phoneNumber || null)) { set.phoneNumber = value; changed.push("phone number"); }
+        }
+
+        // Role and centre
+        const currentCentre = user.centreId ? String(user.centreId) : null;
+        const newRole = body.role === undefined ? user.role : body.role;
+        const newCentre = body.centreId === undefined ? currentCentre : (body.centreId ? String(body.centreId) : null);
+        const roleChanged = newRole !== user.role;
+        const centreChanged = newCentre !== currentCentre;
+
+        if (user.role === "SuperAdmin") {
+            if (roleChanged || centreChanged) return bad("The Super Admin account's role and centre can't be changed");
+        } else {
+            if (!ROLES_SET_BY_SUPER_ADMIN.includes(newRole)) return bad("Role must be Participant, Manager or Admin");
+            if (newCentre && (!mongoose.Types.ObjectId.isValid(newCentre) || !(await Centre.exists({ _id: newCentre })))) return bad("Choose a centre from the list");
+            if (newRole === "Admin" && !newCentre) return bad("An admin needs a centre");
+        }
+        const centre = newCentre && centreChanged ? await Centre.findById(newCentre).select("name") : null;
+
+        if (user.role !== "SuperAdmin" && (roleChanged || centreChanged)) {
+            // Leaving admin duties at the old centre
+            if (user.role === "Admin" && currentCentre) {
+                await Centre.updateOne({ _id: currentCentre, admin: user._id }, { $set: { admin: null } });
+                await Centre.updateOne({ _id: currentCentre }, { $pull: { coAdmins: user._id } });
+            }
+
+            if (newRole === "Admin") {
+                // Becomes the centre's admin, or a co-admin if it already has one
+                await makeAdmin(user, newCentre);
+                const target = await Centre.findById(newCentre);
+                if (!target.admin) target.admin = user._id;
+                else if (String(target.admin) !== String(user._id) && !target.coAdmins.some(id => String(id) === String(user._id))) target.coAdmins.push(user._id);
+                await target.save();
+                changed.push(String(target.admin) === String(user._id) ? `now the admin of ${target.name}` : `now a co-admin of ${target.name}`);
+            } else {
+                // Temporary manager access and open manager-access requests don't carry over
+                if (user.tempManagerFrom) {
+                    const requestId = user.tempManagerRequest;
+                    await clearTemporaryAccess(user);
+                    if (requestId) await RoleRequest.updateOne({ _id: requestId, status: "Approved" }, { $set: { status: "Revoked", reviewNote: "Changed by the Super Admin" } });
+                }
+                await RoleRequest.updateMany({ user: user._id, status: "Pending" }, { $set: { status: "Cancelled", reviewNote: "Changed by the Super Admin" } });
+                // The role chosen here is permanent
+                set.role = newRole;
+                if (roleChanged) {
+                    changed.push(`role: ${newRole.toLowerCase()}`);
+                    set.status = "Approved";
+                    if (newRole === "Manager") set.managerApprovedBy = req.user.id;
+                }
+                if (centreChanged) {
+                    set.centreId = newCentre;
+                    // Account access shared by the old centre doesn't carry over
+                    await AccountAccess.deleteMany({ user: user._id });
+                    changed.push(centre ? `centre: ${centre.name}` : "no centre");
+                }
+            }
+        }
+
+        // Manager approval (managers only) and verification
+        if (body.status !== undefined && newRole === "Manager") {
+            if (!MANAGER_STATUSES.includes(body.status)) return bad("Manager status must be Pending, Approved or Rejected");
+            const current = set.status || user.status;
+            if (body.status !== current) {
+                set.status = body.status;
+                if (body.status === "Approved") set.managerApprovedBy = req.user.id;
+                changed.push(`manager approval: ${body.status.toLowerCase()}`);
+            }
+        }
+        if (body.verificationStatus !== undefined) {
+            if (!VERIFICATION_STATUSES.includes(body.verificationStatus)) return bad("Verification must be Unverified, Pending or Verified");
+            if (body.verificationStatus !== user.verificationStatus) {
+                set.verificationStatus = body.verificationStatus;
+                changed.push(`verification: ${body.verificationStatus.toLowerCase()}`);
+            }
+        }
+
+        if (!changed.length) return res.status(200).json({ success: true, message: "Nothing to change", user: await loadPublicUser(user._id) });
+        if (Object.keys(set).length) await User.updateOne({ _id: user._id }, { $set: set });
+        invalidateRoleCache(user._id);
+
+        // Let them know (at the old address too when the email changed)
+        const updated = await loadPublicUser(user._id);
+        const html = `<p>Dear ${escapeHtml(updated.firstName)},</p>
+            <p>The Super Admin has updated your account: ${escapeHtml(changed.join(", "))}.</p>
+            <p>If you have questions, please contact your centre's admin.</p>`;
+        await mailSender(updated.email, "Your account details were updated", html);
+        if (set.email) await mailSender(user.email, "Your account details were updated", html);
+
+        return res.status(200).json({ success: true, message: `Saved: ${changed.join(", ")}`, user: updated });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 // Get All Users with search, filters and pagination (centre admins: their centre; Super Admin: everyone)
 exports.getAllUsers = async (req, res) => {
     try {

@@ -93,6 +93,7 @@ export const userApi = {
   getUnverified: () => api.get('/user/unverified'),
   verify: (id, action) => api.put(`/user/verify/${id}`, { action }),
   changeRole: (id, data) => api.put(`/user/${id}/role`, data), // { role: 'Manager' | 'Participant', until?, note? }
+  adminUpdate: (id, data) => api.put(`/user/${id}`, data), // Super Admin: { firstName, lastName, email, phoneNumber, centreId, role, status, verificationStatus }
   uploadAadharCard: (formData) => api.post('/user/aadhar-card', formData),
   aadharCardImage: (id) => api.get(`/user/${id}/aadhar-card`, { responseType: 'blob' })
 };

@@ -5,6 +5,7 @@ import Card from '../components/Card';
 import Button from '../components/Button';
 import { userApi, centreApi } from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
+import EditUserModal from '../components/EditUserModal';
 
 const labelStyle = { display: 'block', marginBottom: '4px', fontSize: '0.85rem', color: 'var(--text-secondary)' };
 const thStyle = { padding: '12px', color: 'var(--text-secondary)', fontWeight: '600', whiteSpace: 'nowrap' };
@@ -133,6 +134,7 @@ const Users = () => {
   const [myCentre, setMyCentre] = useState(null); // admin's own centre: who is admin / co-admin
   const [page, setPage] = useState(1);
   const [roleTarget, setRoleTarget] = useState(null);
+  const [editTarget, setEditTarget] = useState(null); // Super Admin editing a user
   const [notice, setNotice] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [loadError, setLoadError] = useState('');
@@ -237,6 +239,14 @@ const Users = () => {
           target={roleTarget}
           onClose={() => setRoleTarget(null)}
           onDone={(message) => { setRoleTarget(null); setNotice(message); setReloadKey(k => k + 1); }}
+        />
+      )}
+      {editTarget && (
+        <EditUserModal
+          person={editTarget}
+          centres={centres}
+          onClose={() => setEditTarget(null)}
+          onSaved={(message) => { setEditTarget(null); setNotice(message); setReloadKey(k => k + 1); }}
         />
       )}
 
@@ -374,6 +384,9 @@ const Users = () => {
                       </td>
                       <td data-label="Joined" style={{ ...tdStyle, whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}</td>
                       <td data-label="" style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {isSuperAdmin && (
+                          <button type="button" onClick={() => setEditTarget(u)} style={{ ...actionButton, color: 'var(--accent-primary)' }}>Edit</button>
+                        )}
                         {!isSuperAdmin && (u.role === 'Participant' || u.role === 'Manager') && (
                           <button
                             type="button"

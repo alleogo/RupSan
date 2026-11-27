@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
-const { updateProfile, uploadAadharCard, getAadharCard, requestVerification, getUnverifiedUsers, verifyUser, getAllUsers, changeUserRole } = require("../controllers/user");
-const { auth, isAdmin, isAdminOrSuperAdmin } = require("../middlewares/auth");
+const { updateProfile, uploadAadharCard, getAadharCard, requestVerification, getUnverifiedUsers, verifyUser, getAllUsers, changeUserRole, adminUpdateUser } = require("../controllers/user");
+const { auth, isAdmin, isAdminOrSuperAdmin, isSuperAdmin } = require("../middlewares/auth");
 
 router.put("/profile", auth, updateProfile);
 router.post("/request-verification", auth, requestVerification);
@@ -11,6 +11,7 @@ router.post("/aadhar-card", auth, uploadAadharCard);
 router.get("/:userId/aadhar-card", auth, getAadharCard);
 router.put("/verify/:userId", auth, isAdmin, verifyUser);
 router.put("/:userId/role", auth, isAdmin, changeUserRole);
+router.put("/:userId", auth, isSuperAdmin, adminUpdateUser); // Super Admin: edit any detail of a user
 
 module.exports = router;
 

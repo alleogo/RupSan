@@ -48,6 +48,9 @@ const setMemberRole = async (userId, role) => {
     invalidateRoleCache(userId);
 };
 
+// Shared with the Super Admin's user editor (controllers/user.js)
+exports.makeAdmin = makeAdmin;
+
 const email = (user, subject, body) => mailSender(user.email, subject, `<p>Dear ${escapeHtml(user.firstName)},</p>${body}<p>Thank you!</p>`);
 
 // Centre details sent by the Super Admin (name is required; the rest is optional)
