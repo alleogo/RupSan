@@ -46,6 +46,16 @@ export const yatraManagerApi = {
   respond: (requestId, action) => api.post(`/yatra-managers/requests/${requestId}/${action}`) // accept | decline | cancel
 };
 
+// A yatra's ticket allotment sheet
+export const ticketSheetApi = {
+  get: (yatraId) => api.get(`/ticket-sheet/${yatraId}`),
+  save: (yatraId, data) => api.put(`/ticket-sheet/${yatraId}`, data), // { columns, rows, version }
+  shareLink: (yatraId, action) => api.post(`/ticket-sheet/${yatraId}/share-link`, { action }), // create | replace | off
+  editorCandidates: (yatraId) => api.get(`/ticket-sheet/${yatraId}/editor-candidates`),
+  setEditors: (yatraId, userIds) => api.put(`/ticket-sheet/${yatraId}/editors`, { userIds }),
+  publicView: (token) => api.get(`/ticket-sheet/public/${token}`)
+};
+
 export const expenseApi = {
   getAll: (yatraId) => api.get(`/expense/${yatraId}`),
   add: (data) => api.post('/expense/add', data),

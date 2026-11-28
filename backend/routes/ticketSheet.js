@@ -1,0 +1,16 @@
+const express = require("express");
+const router = express.Router();
+const { getSheet, saveSheet, shareLink, editorCandidates, setEditors, publicSheet } = require("../controllers/ticketSheet");
+const { auth } = require("../middlewares/auth");
+
+// Anyone with the share link (no sign-in)
+router.get("/public/:token", publicSheet);
+
+// Signed in: access is checked per yatra in the controller
+router.get("/:yatraId", auth, getSheet);
+router.put("/:yatraId", auth, saveSheet);
+router.post("/:yatraId/share-link", auth, shareLink);
+router.get("/:yatraId/editor-candidates", auth, editorCandidates);
+router.put("/:yatraId/editors", auth, setEditors);
+
+module.exports = router;

@@ -12,6 +12,7 @@ import Ledger from './pages/Ledger';
 import Users from './pages/Users';
 import Centres from './pages/Centres';
 import AllYatras from './pages/AllYatras';
+import PublicTicketSheet from './pages/PublicTicketSheet';
 import { AuthProvider } from './context/AuthContext';
 import BackgroundDesign from './components/BackgroundDesign';
 import './index.css';
@@ -38,6 +39,7 @@ const AppContent = () => {
           <Route path="/users" element={<Users />} />
           <Route path="/centres" element={<Centres />} />
           <Route path="/all-yatras" element={<AllYatras />} />
+          <Route path="/sheet/:token" element={<PublicTicketSheet />} />
         </Routes>
       </main>
     </div>
