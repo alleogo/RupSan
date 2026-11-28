@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Button from './Button';
 import { ticketSheetApi } from '../utils/api';
 
-// A yatra's ticket allotment sheet: managers (and editors they choose) edit column names and cells;
+// A yatra's seat allotment sheet: managers (and editors they choose) edit column names and cells;
 // approved participants view it; managers can share a view-only link and choose editors.
 
 const newKey = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -17,7 +17,7 @@ export const downloadSheetCsv = (sheet, title) => {
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${(title || 'ticket-sheet').replace(/[^\w\- ]+/g, '').trim() || 'ticket-sheet'} - tickets.csv`;
+  a.download = `${(title || 'seat-allotment').replace(/[^\w\- ]+/g, '').trim() || 'seat-allotment'} - seat allotment.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
@@ -82,7 +82,7 @@ const TicketSheet = ({ yatraId, yatraTitle }) => {
         setChosenEditors((res.data.sheet.editors || []).map(e => e._id));
         setError(''); setConflict(false);
       })
-      .catch(err => setError(err.response?.data?.message || 'Could not load the ticket sheet.'));
+      .catch(err => setError(err.response?.data?.message || 'Could not load the seat allotment sheet.'));
   }, [yatraId]);
   useEffect(() => { load(); }, [load]);
 
@@ -176,7 +176,7 @@ const TicketSheet = ({ yatraId, yatraTitle }) => {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '10px' }}>
-        <h2>Ticket Allotment</h2>
+        <h2>Seat Allotment</h2>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {!editing && sheet.rows.length > 0 && <Button variant="default" style={{ width: 'auto' }} onClick={() => downloadSheetCsv(sheet, yatraTitle)}>⬇ CSV</Button>}
           {can.manage && !editing && <Button variant="default" style={{ width: 'auto' }} onClick={openSharing}>🔗 Share</Button>}

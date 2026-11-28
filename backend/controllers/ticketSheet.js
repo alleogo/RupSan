@@ -6,7 +6,7 @@ const User = require("../models/User");
 const YatraRegistration = require("../models/YatraRegistration");
 const { idOf, canSeeYatra, canManageYatra, isYatraManager } = require("../utils/yatraAccess");
 
-// Ticket allotment sheet for a yatra.
+// Seat allotment sheet for a yatra.
 // Edit: the yatra's managers, its centre's admins, and the editors they choose.
 // View: also managers/admins who can see the yatra, participants approved for it, and the Super Admin.
 // Anyone with the share link can view it without signing in.
@@ -63,7 +63,7 @@ exports.getSheet = async (req, res) => {
         if (!yatra) return;
         const sheet = await TicketSheet.findOne({ yatra: yatra._id }).populate("updatedBy", "firstName lastName").populate("editors", PERSON);
         const access = await accessFor(req.user, yatra, sheet);
-        if (!access.view) return res.status(403).json({ success: false, message: "The ticket sheet is for participants approved for this yatra" });
+        if (!access.view) return res.status(403).json({ success: false, message: "The seat allotment sheet is for participants approved for this yatra" });
         return res.status(200).json({ success: true, sheet: present(sheet || defaultSheet(), access), can: access, exists: Boolean(sheet) });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });

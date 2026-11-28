@@ -5,7 +5,7 @@ import Button from '../components/Button';
 import { SheetTable, downloadSheetCsv } from '../components/TicketSheet';
 import { ticketSheetApi } from '../utils/api';
 
-// A yatra's ticket allotment sheet opened from a share link: view only, no sign-in needed
+// A yatra's seat allotment sheet opened from a share link: view only, no sign-in needed
 const PublicTicketSheet = () => {
   const { token } = useParams();
   const [data, setData] = useState(null);
@@ -22,7 +22,7 @@ const PublicTicketSheet = () => {
   return (
     <div className="animate-fade-in" style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto' }}>
       {error ? (
-        <Card><h2 style={{ marginBottom: '8px' }}>Ticket sheet</h2><p>{error}</p></Card>
+        <Card><h2 style={{ marginBottom: '8px' }}>Seat allotment</h2><p>{error}</p></Card>
       ) : !data ? (
         <p>Loading…</p>
       ) : (
@@ -31,7 +31,7 @@ const PublicTicketSheet = () => {
           <p style={{ marginBottom: '20px' }}>📍 {data.yatra.destination} · 📅 {date(data.yatra.startDate)} – {date(data.yatra.endDate)}</p>
           <Card>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '10px' }}>
-              <h2>Ticket Allotment</h2>
+              <h2>Seat Allotment</h2>
               {data.sheet.rows.length > 0 && <Button variant="default" style={{ width: 'auto' }} onClick={() => downloadSheetCsv(data.sheet, data.yatra.title)}>⬇ CSV</Button>}
             </div>
             {data.sheet.updatedAt && (

@@ -493,7 +493,7 @@ const YatraDetails = () => {
           <div className="tab-row" style={{ display: 'flex', gap: '16px', marginBottom: '24px', flexWrap: 'wrap' }}>
             <Button variant={activeTab === 'expenses' ? 'primary' : 'default'} onClick={() => setActiveTab('expenses')} style={{ width: 'auto' }}>Expenses</Button>
             <Button variant={activeTab === 'tickets' ? 'primary' : 'default'} onClick={() => setActiveTab('tickets')} style={{ width: 'auto' }}>Tickets</Button>
-            <Button variant={activeTab === 'ticketSheet' ? 'primary' : 'default'} onClick={() => setActiveTab('ticketSheet')} style={{ width: 'auto' }}>Ticket Allotment</Button>
+            <Button variant={activeTab === 'ticketSheet' ? 'primary' : 'default'} onClick={() => setActiveTab('ticketSheet')} style={{ width: 'auto' }}>Seat Allotment</Button>
             <Button variant={activeTab === 'registrationsLog' ? 'primary' : 'default'} onClick={() => setActiveTab('registrationsLog')} style={{ width: 'auto' }}>Registrations Log</Button>
             {isYatraOwner && (
               <Button variant={activeTab === 'requests' ? 'primary' : 'default'} onClick={() => setActiveTab('requests')} style={{ width: 'auto' }}>Requests</Button>
@@ -682,9 +682,9 @@ const YatraDetails = () => {
         <>
           <div className="tab-row" style={{ display: 'flex', gap: '16px', marginBottom: '24px', flexWrap: 'wrap' }}>
             <Button variant={activeTab === 'reviews' ? 'primary' : 'default'} onClick={() => setActiveTab('reviews')} style={{ width: 'auto' }}>Reviews</Button>
-            {/* The ticket allotment sheet: for participants approved for this yatra (and the Super Admin) */}
+            {/* The seat allotment sheet: for participants approved for this yatra (and the Super Admin) */}
             {(myRegStatus?.status === 'Approved' || user?.role === 'SuperAdmin') && (
-              <Button variant={activeTab === 'ticketSheet' ? 'primary' : 'default'} onClick={() => setActiveTab('ticketSheet')} style={{ width: 'auto' }}>Ticket Allotment</Button>
+              <Button variant={activeTab === 'ticketSheet' ? 'primary' : 'default'} onClick={() => setActiveTab('ticketSheet')} style={{ width: 'auto' }}>Seat Allotment</Button>
             )}
           </div>
           

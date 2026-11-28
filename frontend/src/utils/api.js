@@ -46,7 +46,7 @@ export const yatraManagerApi = {
   respond: (requestId, action) => api.post(`/yatra-managers/requests/${requestId}/${action}`) // accept | decline | cancel
 };
 
-// A yatra's ticket allotment sheet
+// A yatra's seat allotment sheet
 export const ticketSheetApi = {
   get: (yatraId) => api.get(`/ticket-sheet/${yatraId}`),
   save: (yatraId, data) => api.put(`/ticket-sheet/${yatraId}`, data), // { columns, rows, version }
