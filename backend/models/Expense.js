@@ -38,6 +38,17 @@ const expenseSchema = new mongoose.Schema({
     recordedBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User"
+    },
+    // Set when the expense came from a participant's settled expense request
+    request: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "ExpenseRequest",
+        default: null
+    },
+    settledBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
     }
 }, { timestamps: true });
 

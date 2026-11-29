@@ -63,7 +63,7 @@ exports.addExpense = async (req, res) => {
             paymentProof: paymentProof || null,
             recordedBy: req.user.id
         });
-        await expense.populate("recordedBy", RECORDER);
+        await expense.populate([{ path: "recordedBy", select: RECORDER }, { path: "settledBy", select: RECORDER }]);
 
         return res.status(201).json({ success: true, message: "Expense added successfully", expense });
     } catch (error) {
@@ -75,7 +75,7 @@ exports.getYatraExpenses = async (req, res) => {
     try {
         const { yatraId } = req.params;
         if (!(await loadVisibleYatra(req, res, yatraId))) return;
-        const expenses = await Expense.find({ yatra: yatraId }).sort({ createdAt: 1 }).populate("recordedBy", RECORDER);
+        const expenses = await Expense.find({ yatra: yatraId }).sort({ createdAt: 1 }).populate([{ path: "recordedBy", select: RECORDER }, { path: "settledBy", select: RECORDER }]);
         return res.status(200).json({ success: true, expenses });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
@@ -96,7 +96,7 @@ exports.updateExpense = async (req, res) => {
 
         Object.assign(expense, fields);
         await expense.save();
-        await expense.populate("recordedBy", RECORDER);
+        await expense.populate([{ path: "recordedBy", select: RECORDER }, { path: "settledBy", select: RECORDER }]);
 
         return res.status(200).json({ success: true, message: "Expense updated successfully", expense });
     } catch (error) {
@@ -116,3 +116,7 @@ exports.deleteExpense = async (req, res) => {
         return res.status(500).json({ success: false, message: error.message });
     }
 };
+
+// Shared with expense requests
+exports.readExpenseFields = readFields;
+exports.uploadExpenseProof = uploadProof;

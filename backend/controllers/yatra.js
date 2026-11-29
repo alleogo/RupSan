@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Yatra = require("../models/Yatra");
+const YatraRegistration = require("../models/YatraRegistration");
+const ExpenseRequest = require("../models/ExpenseRequest");
 const Centre = require("../models/Centre");
 const User = require("../models/User");
 const uploadImageToCloudinary = require("../utils/cloudinaryUploader");
@@ -167,6 +169,7 @@ exports.updateYatra = async (req, res) => {
         const yatra = await loadManageableYatra(req, res, req.params.id);
         if (!yatra) return;
 
+        const oldFee = Number(yatra.registrationFee) || 0;
         // Only known fields can change (never the creator, centre or status)
         EDITABLE_FIELDS.forEach(field => { if (req.body[field] !== undefined) yatra[field] = req.body[field]; });
 
@@ -203,9 +206,23 @@ exports.updateYatra = async (req, res) => {
         }
 
         await yatra.save();
+
+        // A new registration fee applies to everyone enrolled (approved or waiting), so the
+        // registrations log shows the new amount to be paid
+        let registrationsUpdated = 0;
+        const newFee = Number(yatra.registrationFee) || 0;
+        if (newFee !== oldFee) {
+            const result = await YatraRegistration.updateMany(
+                { yatra: yatra._id, status: { $in: ["Pending", "Approved"] } },
+                { $set: { amountToBePaid: newFee } }
+            );
+            registrationsUpdated = result.modifiedCount || 0;
+        }
+
         return res.status(200).json({
             success: true,
             message: "Yatra updated successfully",
+            registrationsUpdated,
             yatra: await populateYatra(Yatra.findById(yatra._id))
         });
     } catch (error) {
@@ -224,6 +241,7 @@ exports.deleteYatra = async (req, res) => {
         await YatraManagerRequest.updateMany({ yatra: yatra._id, status: "Pending" }, { status: "Cancelled", respondedAt: new Date() });
         // Its ticket sheet goes too, so a shared link stops working
         await TicketSheet.deleteOne({ yatra: yatra._id });
+        await ExpenseRequest.deleteMany({ yatra: yatra._id });
         return res.status(200).json({ success: true, message: "Yatra deleted successfully" });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });

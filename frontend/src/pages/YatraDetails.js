@@ -2,7 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Card from '../components/Card';
 import Button from '../components/Button';
-import { yatraApi, ticketApi, registrationApi, reviewApi, getMediaUrl, getImageUrl } from '../utils/api';
+import { yatraApi, expenseRequestApi, ticketApi, registrationApi, reviewApi, getMediaUrl, getImageUrl } from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
 import AadharCardLink from '../components/AadharCardLink';
 import VisibilityPicker from '../components/VisibilityPicker';
@@ -10,6 +10,7 @@ import { visibilityLabel, visibilityValue, userCentreId, managerNames } from '..
 import YatraManagersModal from '../components/YatraManagersModal';
 import TicketSheet from '../components/TicketSheet';
 import YatraExpenses from '../components/YatraExpenses';
+import ExpenseRequests, { requestsNeedingAction } from '../components/ExpenseRequests';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 
 const YatraDetails = () => {
@@ -23,6 +24,8 @@ const YatraDetails = () => {
   const [isManagersOpen, setManagersOpen] = useState(false);
   const [tickets, setTickets] = useState([]);
   const [registrationsLog, setRegistrationsLog] = useState([]);
+  // Expense requests waiting on me (managers: to review; participants: sent back to me)
+  const [expenseReqCount, setExpenseReqCount] = useState(0);
   const [requests, setRequests] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [myRegStatus, setMyRegStatus] = useState(null);
@@ -77,6 +80,9 @@ const YatraDetails = () => {
           isManagerOrAdmin ? registrationApi.getAll(id, { status: 'Approved' }).catch(() => null) : null,
           isManagerOrAdmin ? registrationApi.getAll(id, { status: 'Pending' }).catch(() => null) : null
         ]);
+        expenseRequestApi.list(id)
+          .then(res => setExpenseReqCount(requestsNeedingAction(res.data.requests || [], res.data.can?.manage)))
+          .catch(() => {});
 
         if (yatraRes.data.success) {
           setYatra(yatraRes.data.yatra);
@@ -281,6 +287,11 @@ const YatraDetails = () => {
       const res = await yatraApi.update(id, formData);
       if (res.data.success) {
         setYatra(res.data.yatra);
+        // A new registration fee is applied to every enrolment; show it in the registrations log
+        if (res.data.registrationsUpdated) {
+          const fee = res.data.yatra.registrationFee;
+          setRegistrationsLog(log => log.map(reg => ({ ...reg, amountToBePaid: fee })));
+        }
         setEditYatraModalOpen(false);
       }
     } catch (error) {
@@ -448,6 +459,11 @@ const YatraDetails = () => {
           <div className="tab-row" style={{ display: 'flex', gap: '16px', marginBottom: '24px', flexWrap: 'wrap' }}>
             <Button variant={activeTab === 'expenses' ? 'primary' : 'default'} onClick={() => setActiveTab('expenses')} style={{ width: 'auto' }}>Expenses</Button>
             <Button variant={activeTab === 'tickets' ? 'primary' : 'default'} onClick={() => setActiveTab('tickets')} style={{ width: 'auto' }}>Tickets</Button>
+            {(isYatraOwner || myRegStatus?.status === 'Approved') && (
+              <Button variant={activeTab === 'expenseRequests' ? 'primary' : 'default'} onClick={() => setActiveTab('expenseRequests')} style={{ width: 'auto' }}>
+                Expense Requests{expenseReqCount > 0 && <span className="tab-count" aria-label={expenseReqCount + ' waiting'}>{expenseReqCount}</span>}
+              </Button>
+            )}
             <Button variant={activeTab === 'ticketSheet' ? 'primary' : 'default'} onClick={() => setActiveTab('ticketSheet')} style={{ width: 'auto' }}>Seat Allotment</Button>
             <Button variant={activeTab === 'registrationsLog' ? 'primary' : 'default'} onClick={() => setActiveTab('registrationsLog')} style={{ width: 'auto' }}>Registrations Log</Button>
             {isYatraOwner && (
@@ -458,6 +474,7 @@ const YatraDetails = () => {
 
           <Card>
             {activeTab === 'expenses' && <YatraExpenses yatraId={id} canEdit={isYatraOwner} />}
+            {activeTab === 'expenseRequests' && <ExpenseRequests yatraId={id} userId={user?.id || user?._id} onCountChange={setExpenseReqCount} />}
 
             {activeTab === 'ticketSheet' && <TicketSheet yatraId={id} yatraTitle={yatra.title} />}
 
@@ -607,10 +624,16 @@ const YatraDetails = () => {
             {(myRegStatus?.status === 'Approved' || user?.role === 'SuperAdmin') && (
               <Button variant={activeTab === 'ticketSheet' ? 'primary' : 'default'} onClick={() => setActiveTab('ticketSheet')} style={{ width: 'auto' }}>Seat Allotment</Button>
             )}
+            {myRegStatus?.status === 'Approved' && (
+              <Button variant={activeTab === 'expenseRequests' ? 'primary' : 'default'} onClick={() => setActiveTab('expenseRequests')} style={{ width: 'auto' }}>
+                Expense Requests{expenseReqCount > 0 && <span className="tab-count" aria-label={expenseReqCount + ' waiting'}>{expenseReqCount}</span>}
+              </Button>
+            )}
           </div>
           
           <Card>
             {activeTab === 'ticketSheet' && <TicketSheet yatraId={id} yatraTitle={yatra.title} />}
+            {activeTab === 'expenseRequests' && <ExpenseRequests yatraId={id} userId={user?.id || user?._id} onCountChange={setExpenseReqCount} />}
             {activeTab === 'reviews' && (
               <div>
                 <h2 style={{ marginBottom: '16px' }}>Yatra Reviews</h2>

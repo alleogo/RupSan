@@ -9,15 +9,15 @@ import { expenseApi, getMediaUrl } from '../utils/api';
 export const EXPENSE_CATEGORIES = ['Travel', 'Accommodation', 'Food & Prasadam', 'Local Transport', 'Tickets', 'Darshan & Seva', 'Utilities', 'Miscellaneous'];
 const UNCATEGORISED = 'Uncategorised';
 
-const inr = (n) => `₹${(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+export const inr = (n) => `₹${(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const categoryOf = (exp) => (exp.category && exp.category.trim()) || UNCATEGORISED;
 const personName = (p) => (p && p.firstName ? `${p.firstName} ${p.lastName || ''}`.trim() : '—');
-const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+export const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 const cell = { padding: '12px', verticalAlign: 'top' };
 const head = { padding: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' };
 
-const chipStyle = (on) => ({
+export const chipStyle = (on) => ({
   padding: '6px 12px',
   borderRadius: '999px',
   border: `1px solid ${on ? 'var(--accent-primary)' : 'var(--border-color)'}`,
@@ -29,8 +29,11 @@ const chipStyle = (on) => ({
   whiteSpace: 'nowrap'
 });
 
-const ExpenseModal = ({ yatraId, expense, categories, onClose, onSaved }) => {
+// Add/edit form for an expense (also used for expense requests). `onSubmit(formData)` saves it;
+// `commentLabel` adds an optional comment box sent as "comment".
+export const ExpenseFormModal = ({ title, expense, categories, onClose, onSubmit, submitLabel, commentLabel, intro }) => {
   const editing = Boolean(expense);
+  const [comment, setComment] = useState('');
   const [form, setForm] = useState({
     name: expense?.name || '',
     amount: expense?.amount ?? '',
@@ -63,9 +66,8 @@ const ExpenseModal = ({ yatraId, expense, categories, onClose, onSaved }) => {
       Object.entries(form).forEach(([k, v]) => data.append(k, v));
       if (file) data.append('paymentProof', file);
       if (editing && removeProof && !file) data.append('removeProof', 'true');
-      if (!editing) data.append('yatraId', yatraId);
-      const res = editing ? await expenseApi.update(expense._id, data) : await expenseApi.add(data);
-      onSaved(res.data.expense);
+      if (commentLabel) data.append('comment', comment);
+      await onSubmit(data);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not save the expense');
       setSaving(false);
@@ -77,8 +79,9 @@ const ExpenseModal = ({ yatraId, expense, categories, onClose, onSaved }) => {
 
   return createPortal(
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', justifyContent: 'center', alignItems: 'flex-start', zIndex: 1000, backdropFilter: 'blur(4px)', overflowY: 'auto', padding: '40px 20px' }}>
-      <form onSubmit={submit} className="animate-fade-in" role="dialog" aria-label={editing ? 'Edit expense' : 'Add expense'} style={{ width: '100%', maxWidth: '520px', background: 'var(--bg-secondary)', padding: '24px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--glass-border)', margin: 'auto' }}>
-        <h2 style={{ marginBottom: '16px' }}>{editing ? 'Edit Expense' : 'Add New Expense'}</h2>
+      <form onSubmit={submit} className="animate-fade-in" role="dialog" aria-label={title} style={{ width: '100%', maxWidth: '520px', background: 'var(--bg-secondary)', padding: '24px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--glass-border)', margin: 'auto' }}>
+        <h2 style={{ marginBottom: intro ? '8px' : '16px' }}>{title}</h2>
+        {intro && <p style={{ fontSize: '0.9rem', marginBottom: '16px' }}>{intro}</p>}
 
         <div style={field}>
           <label style={label} htmlFor="ex-name">Expense</label>
@@ -121,10 +124,16 @@ const ExpenseModal = ({ yatraId, expense, categories, onClose, onSaved }) => {
           {editing && expense.paymentProof && <p style={{ fontSize: '0.8rem', marginTop: '4px' }}>Choosing a file replaces the current proof.</p>}
         </div>
 
+        {commentLabel && (
+          <div style={{ marginBottom: '20px' }}>
+            <label style={label} htmlFor="ex-comment">{commentLabel} <span style={{ color: 'var(--text-secondary)' }}>(optional)</span></label>
+            <textarea id="ex-comment" className="input-field" rows={2} value={comment} onChange={e => setComment(e.target.value)} maxLength={1000} style={{ resize: 'vertical' }} />
+          </div>
+        )}
         {error && <p role="alert" style={{ color: 'var(--accent-danger)', marginBottom: '12px' }}>{error}</p>}
         <div style={{ display: 'flex', gap: '12px' }}>
           <Button variant="default" onClick={onClose} disabled={saving} style={{ flex: 1, background: 'rgba(var(--tint-rgb),0.1)' }}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={saving} style={{ flex: 1 }}>{saving ? 'Saving…' : editing ? 'Save Changes' : 'Save Expense'}</Button>
+          <Button type="submit" variant="primary" disabled={saving} style={{ flex: 1 }}>{saving ? 'Saving…' : submitLabel || (editing ? 'Save Changes' : 'Save Expense')}</Button>
         </div>
       </form>
     </div>,
@@ -219,6 +228,11 @@ const YatraExpenses = ({ yatraId, canEdit }) => {
       <td data-label="Recorded by" style={cell}>
         <div style={{ whiteSpace: 'nowrap' }}>{personName(exp.recordedBy)}</div>
         {exp.createdAt && <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{shortDate(exp.createdAt)}</div>}
+        {exp.request && (
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+            via request{exp.settledBy?.firstName ? ` · settled by ${exp.settledBy.firstName}` : ''}
+          </div>
+        )}
       </td>
       {canEdit && (
         <td data-label="" style={{ ...cell, whiteSpace: 'nowrap' }}>
@@ -298,12 +312,16 @@ const YatraExpenses = ({ yatraId, canEdit }) => {
       )}
 
       {modal && (
-        <ExpenseModal
-          yatraId={yatraId}
+        <ExpenseFormModal
+          title={modal.expense ? 'Edit Expense' : 'Add New Expense'}
           expense={modal.expense}
           categories={categoryChoices}
           onClose={() => setModal(null)}
-          onSaved={saved}
+          onSubmit={async (data) => {
+            if (!modal.expense) data.append('yatraId', yatraId);
+            const res = modal.expense ? await expenseApi.update(modal.expense._id, data) : await expenseApi.add(data);
+            saved(res.data.expense);
+          }}
         />
       )}
     </div>

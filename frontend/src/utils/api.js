@@ -56,6 +56,17 @@ export const ticketSheetApi = {
   publicView: (token) => api.get(`/ticket-sheet/public/${token}`)
 };
 
+// Expenses participants ask a yatra's managers to accept and settle
+export const expenseRequestApi = {
+  list: (yatraId) => api.get(`/expense-requests/${yatraId}`),
+  create: (yatraId, formData) => api.post(`/expense-requests/${yatraId}`, formData),
+  resubmit: (id, formData) => api.put(`/expense-requests/item/${id}`, formData),
+  withdraw: (id) => api.delete(`/expense-requests/item/${id}`),
+  sendBack: (id, comment) => api.post(`/expense-requests/item/${id}/send-back`, { comment }),
+  accept: (id, comment) => api.post(`/expense-requests/item/${id}/accept`, { comment }),
+  settle: (id, comment) => api.post(`/expense-requests/item/${id}/settle`, { comment })
+};
+
 export const expenseApi = {
   getAll: (yatraId) => api.get(`/expense/${yatraId}`),
   add: (data) => api.post('/expense/add', data),
