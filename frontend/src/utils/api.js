@@ -23,6 +23,8 @@ api.interceptors.request.use(
 );
 
 export const authApi = {
+  forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
+  resetPassword: (data) => api.post('/auth/reset-password', data), // { email, otp, password }
   getPendingManagers: () => api.get('/auth/pending-managers'),
   approveManager: (managerId, action) => api.post('/auth/approve-manager', { managerId, action })
 };

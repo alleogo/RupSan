@@ -25,7 +25,12 @@ const FAQS = [
     <li>Fill in your name and password, enter the code, choose whether you are a <strong>participant</strong> or a <strong>manager</strong>, and pick your <strong>centre</strong>.</li>
   </ol> },
   { g: 'start', q: "I didn't get the sign-up code.", a: <p>Check your spam or promotions folder and make sure the email address is spelled correctly. The code works for 5 minutes; after that, ask for a new one.</p> },
-  { g: 'start', q: 'I forgot my password.', a: <p>Ask your centre's admin for help getting back into your account.</p> },
+  { g: 'start', q: 'I forgot my password.', a: <ol>
+    <li>On the <Link to="/login">Login</Link> page, press <strong>Forgot password?</strong></li>
+    <li>Enter your account's email. A 6-digit code is sent to it; it works for 5 minutes.</li>
+    <li>Enter the code and choose a new password of at least 8 characters.</li>
+  </ol> },
+  { g: 'start', q: "I didn't get the password reset code.", a: <p>Check your spam folder and that the email is the one you signed up with. You can ask for a new code after a minute. After 5 wrong tries the code stops working, so ask for a new one. If you no longer use that email, ask your centre's admin for help.</p> },
   { g: 'start', q: 'How do I find my way around?', a: <>
     <p>Use the menu on the left. On a phone, tap <strong>☰</strong> at the top to open it.</p>
     <p>The menu shows only what your role can use. You can shrink it to icons with <strong>Collapse</strong>, and switch between light and dark mode at the bottom of it.</p>

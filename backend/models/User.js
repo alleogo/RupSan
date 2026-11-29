@@ -18,6 +18,11 @@ const userSchema = new mongoose.Schema({
         required: true,
         unique: true,
     },
+    // When the password was last changed; sign-ins from before then stop working
+    passwordChangedAt: {
+        type: Date,
+        default: null
+    },
     password: {
         type: String,
         required: true,

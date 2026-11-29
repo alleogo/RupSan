@@ -63,6 +63,9 @@ const Login = () => {
               placeholder="••••••••" 
               required 
             />
+            <div style={{ textAlign: 'right', marginTop: '-6px' }}>
+              <Link to="/forgot-password" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontSize: '0.9rem' }}>Forgot password?</Link>
+            </div>
             <Button type="submit" style={{ marginTop: '16px' }} disabled={loading}>
               {loading ? 'Logging in...' : 'Log In'}
             </Button>

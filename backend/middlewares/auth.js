@@ -15,7 +15,7 @@ const loadCurrentUser = async (userId) => {
     const hit = roleCache.get(key);
     let user = hit && Date.now() - hit.at < ROLE_CACHE_MS ? hit.user : null;
     if (!user) {
-        user = await User.findById(userId).select("role status centreId verificationStatus tempManagerFrom tempManagerUntil tempManagerRequest");
+        user = await User.findById(userId).select("role status centreId verificationStatus tempManagerFrom tempManagerUntil tempManagerRequest passwordChangedAt");
         if (!user) return null;
         if (roleCache.size > 1000) roleCache.clear();
         roleCache.set(key, { user, at: Date.now() });
@@ -43,6 +43,10 @@ exports.auth = async (req, res, next) => {
     try {
         const user = await loadCurrentUser(decode.id);
         if (!user) return res.status(401).json({ success: false, message: "Invalid token" });
+        // Signed in before the password was changed (e.g. reset after losing a phone): sign in again
+        if (user.passwordChangedAt && decode.iat && decode.iat * 1000 < user.passwordChangedAt.getTime() - 1000) {
+            return res.status(401).json({ success: false, message: "Your password was changed. Please log in again." });
+        }
         req.tokenClaims = decode;
         req.user = {
             ...decode,

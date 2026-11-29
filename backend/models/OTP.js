@@ -9,6 +9,17 @@ const otpSchema = new mongoose.Schema({
         type: String,
         required: true,
     },
+    // "signup" codes create an account; "reset" codes set a new password
+    purpose: {
+        type: String,
+        enum: ["signup", "reset"],
+        default: "signup"
+    },
+    // Tries at a reset code; it is thrown away after too many wrong ones
+    attempts: {
+        type: Number,
+        default: 0
+    },
     createdAt: {
         type: Date,
         default: Date.now,
