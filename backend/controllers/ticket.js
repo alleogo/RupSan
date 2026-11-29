@@ -24,12 +24,8 @@ const keepAllotments = (oldDetails, details) => {
     return details;
 };
 
-// The ticket's details for saving (drops fields the model doesn't keep)
-const storable = (d) => {
-    if (!d) return undefined;
-    const { error, ...rest } = d;
-    return rest;
-};
+// The ticket's details for saving
+const storable = (d) => d || undefined;
 
 exports.addTicket = async (req, res) => {
     try {

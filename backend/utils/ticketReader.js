@@ -6,7 +6,12 @@ const fs = require("fs");
 
 let pdfjs = null;
 const loadPdfjs = () => {
-    if (!pdfjs) pdfjs = require("pdfjs-dist/legacy/build/pdf.js");
+    if (!pdfjs) {
+        // pdf.js loads its worker with eval("require"), which hosting bundlers (Vercel) can't see,
+        // so the worker file would be left out. Load it here and hand it over instead.
+        if (!globalThis.pdfjsWorker) globalThis.pdfjsWorker = require("pdfjs-dist/legacy/build/pdf.worker.js");
+        pdfjs = require("pdfjs-dist/legacy/build/pdf.js");
+    }
     return pdfjs;
 };
 
@@ -309,7 +314,8 @@ const readTicket = async (data) => {
     try {
         lines = await readLines(data);
     } catch (err) {
-        return { status: "unread", passengers: [], readAt: now, error: err.message };
+        console.error(`[ticketReader] Could not read the PDF: ${err.message}`);
+        return { status: "unread", passengers: [], readAt: now, readError: String(err.message).slice(0, 300) };
     }
     const d = readFromLines(lines);
     const [depTime, depDate] = d.departure ? d.departure.split(" ") : [];

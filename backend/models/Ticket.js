@@ -32,6 +32,7 @@ const detailsSchema = new mongoose.Schema({
     travelClass: { type: String, maxlength: 60 },
     passengers: [passengerSchema],
     readAt: Date,
+    readError: { type: String, maxlength: 300 },              // why reading failed, if it did
     editedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     editedAt: Date
 }, { _id: false });
