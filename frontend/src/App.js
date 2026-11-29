@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback, useContext } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import Sidebar from './components/Sidebar';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
@@ -13,19 +14,26 @@ import Users from './pages/Users';
 import Centres from './pages/Centres';
 import AllYatras from './pages/AllYatras';
 import PublicTicketSheet from './pages/PublicTicketSheet';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, AuthContext } from './context/AuthContext';
 import BackgroundDesign from './components/BackgroundDesign';
 import './index.css';
 
 const AppContent = () => {
   const location = useLocation();
-  
+  const { user } = useContext(AuthContext);
+  // The sidebar on phones opens from the top bar's menu button
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  useEffect(() => { setMenuOpen(false); }, [location.pathname]);
+
   return (
-    <div className="app-container">
+    <div className={`app-container${user ? ' has-sidebar' : ''}`}>
       <div key={location.pathname + '-bg'} className="animate-bg-fade">
         <BackgroundDesign />
       </div>
-      <Navbar />
+      {user && <Sidebar open={menuOpen} onClose={closeMenu} />}
+      <div className="app-content">
+      <Navbar onOpenMenu={() => setMenuOpen(true)} />
       <main key={location.pathname} className="animate-page-fade">
         <Routes location={location}>
           <Route path="/" element={<Dashboard />} />
@@ -42,6 +50,7 @@ const AppContent = () => {
           <Route path="/sheet/:token" element={<PublicTicketSheet />} />
         </Routes>
       </main>
+      </div>
     </div>
   );
 };

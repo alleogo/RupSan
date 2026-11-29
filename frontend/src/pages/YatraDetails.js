@@ -2,13 +2,14 @@ import React, { useState, useEffect, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Card from '../components/Card';
 import Button from '../components/Button';
-import { yatraApi, expenseApi, ticketApi, registrationApi, reviewApi, getMediaUrl, getImageUrl } from '../utils/api';
+import { yatraApi, ticketApi, registrationApi, reviewApi, getMediaUrl, getImageUrl } from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
 import AadharCardLink from '../components/AadharCardLink';
 import VisibilityPicker from '../components/VisibilityPicker';
 import { visibilityLabel, visibilityValue, userCentreId, managerNames } from '../utils/yatraAccess';
 import YatraManagersModal from '../components/YatraManagersModal';
 import TicketSheet from '../components/TicketSheet';
+import YatraExpenses from '../components/YatraExpenses';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 
 const YatraDetails = () => {
@@ -20,7 +21,6 @@ const YatraDetails = () => {
   const [canManage, setCanManage] = useState(false); // from the server: its managers or an admin of the yatra's centre
   const [canDelete, setCanDelete] = useState(false); // co-managers manage but can't delete
   const [isManagersOpen, setManagersOpen] = useState(false);
-  const [expenses, setExpenses] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [registrationsLog, setRegistrationsLog] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -31,10 +31,6 @@ const YatraDetails = () => {
   const myExistingReview = reviews.find(r => r.user?._id === user?.id || r.user?._id === user?._id || r.user === user?.id || r.user === user?._id);
 
   // Modal states
-  const [isExpenseModalOpen, setExpenseModalOpen] = useState(false);
-  const [newExpense, setNewExpense] = useState({ name: '', amount: '', description: '' });
-  const [isEditExpenseModalOpen, setEditExpenseModalOpen] = useState(false);
-  const [editExpenseData, setEditExpenseData] = useState(null);
 
   const [isTicketModalOpen, setTicketModalOpen] = useState(false);
   const [newTicket, setNewTicket] = useState({ name: '', from: '', to: '', paymentBy: '', ticketFile: null, ticketCancellationFile: null });
@@ -73,11 +69,10 @@ const YatraDetails = () => {
 
         // Load everything in parallel. Pending enrollment requests are only returned to the yatra's
         // own manager (or an admin); the server refuses other managers, which we treat as "none".
-        const [yatraRes, reviewRes, myStatusRes, expRes, tickRes, logRes, reqRes] = await Promise.all([
+        const [yatraRes, reviewRes, myStatusRes, tickRes, logRes, reqRes] = await Promise.all([
           yatraApi.getById(id),
           reviewApi.getAll(id).catch(() => null),
           registrationApi.myStatus(id).catch(() => null),
-          isManagerOrAdmin ? expenseApi.getAll(id).catch(() => null) : null,
           isManagerOrAdmin ? ticketApi.getAll(id).catch(() => null) : null,
           isManagerOrAdmin ? registrationApi.getAll(id, { status: 'Approved' }).catch(() => null) : null,
           isManagerOrAdmin ? registrationApi.getAll(id, { status: 'Pending' }).catch(() => null) : null
@@ -104,7 +99,6 @@ const YatraDetails = () => {
           setMyRegDetails(reg); // store full details for financial display
         }
 
-        if (expRes?.data.success) setExpenses(expRes.data.expenses);
         if (tickRes?.data.success) setTickets(tickRes.data.tickets);
         if (logRes?.data.success) setRegistrationsLog(logRes.data.registrations);
         if (reqRes?.data.success) setRequests(reqRes.data.registrations);
@@ -117,45 +111,6 @@ const YatraDetails = () => {
 
     fetchData();
   }, [id, user]);
-
-  /* --- Expense Handlers --- */
-  const handleAddExpense = async (e) => {
-    e.preventDefault();
-    try {
-      const payload = { ...newExpense, yatraId: id };
-      const res = await expenseApi.add(payload);
-      if (res.data.success) {
-        setExpenses([...expenses, res.data.expense]);
-        setExpenseModalOpen(false);
-        setNewExpense({ name: '', amount: '', description: '' });
-      }
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to add expense');
-    }
-  };
-
-  const handleEditExpenseSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      const res = await expenseApi.update(editExpenseData._id, editExpenseData);
-      if (res.data.success) {
-        setExpenses(expenses.map(exp => exp._id === res.data.expense._id ? res.data.expense : exp));
-        setEditExpenseModalOpen(false);
-      }
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to update expense');
-    }
-  };
-
-  const handleDeleteExpense = async (expId) => {
-    if(!window.confirm("Are you sure you want to delete this expense?")) return;
-    try {
-      await expenseApi.delete(expId);
-      setExpenses(expenses.filter(exp => exp._id !== expId));
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to delete expense');
-    }
-  };
 
   /* --- Ticket Handlers --- */
   const handleAddTicket = async (e) => {
@@ -502,41 +457,7 @@ const YatraDetails = () => {
           </div>
 
           <Card>
-            {activeTab === 'expenses' && (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
-                  <h2>Expenses</h2>
-                  {isYatraOwner && <Button style={{ width: 'auto' }} onClick={() => setExpenseModalOpen(true)}>+ Add Expense</Button>}
-                </div>
-                <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
-                      <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Name</th>
-                      <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Description</th>
-                      <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Amount</th>
-                      <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {expenses.map(exp => (
-                      <tr key={exp._id} style={{ borderBottom: '1px solid rgba(var(--tint-rgb),0.05)' }}>
-                        <td style={{ padding: '12px' }}>{exp.name}</td>
-                        <td style={{ padding: '12px' }}>{exp.description}</td>
-                        <td style={{ padding: '12px', fontWeight: 'bold' }}>₹{exp.amount}</td>
-                        <td style={{ padding: '12px' }}>
-                          {isYatraOwner && (
-                            <>
-                              <Button variant="default" style={{ padding: '4px 8px', fontSize: '0.8rem', marginRight: '8px' }} onClick={() => { setEditExpenseData(exp); setEditExpenseModalOpen(true); }}>Edit</Button>
-                              <Button variant="danger" style={{ padding: '4px 8px', fontSize: '0.8rem' }} onClick={() => handleDeleteExpense(exp._id)}>Delete</Button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table></div>
-              </div>
-            )}
+            {activeTab === 'expenses' && <YatraExpenses yatraId={id} canEdit={isYatraOwner} />}
 
             {activeTab === 'ticketSheet' && <TicketSheet yatraId={id} yatraTitle={yatra.title} />}
 
@@ -731,59 +652,6 @@ const YatraDetails = () => {
         </>
       )}
       </div>
-
-      {/* Expense Modals */}
-      {isExpenseModalOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, backdropFilter: 'blur(4px)' }}>
-          <div className="animate-fade-in" style={{ width: '100%', maxWidth: '500px', background: 'var(--bg-secondary)', padding: '24px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--glass-border)', maxHeight: '90vh', overflowY: 'auto' }}>
-            <h2 style={{ marginBottom: '16px' }}>Add New Expense</h2>
-            <form onSubmit={handleAddExpense}>
-              <div style={{ marginBottom: '12px' }}>
-                <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Expense Name</label>
-                <input type="text" className="input-field" value={newExpense.name} onChange={e => setNewExpense({...newExpense, name: e.target.value})} required />
-              </div>
-              <div style={{ marginBottom: '12px' }}>
-                <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Amount (₹)</label>
-                <input type="number" className="input-field" value={newExpense.amount} onChange={e => setNewExpense({...newExpense, amount: e.target.value})} required />
-              </div>
-              <div style={{ marginBottom: '24px' }}>
-                <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Description</label>
-                <input type="text" className="input-field" value={newExpense.description} onChange={e => setNewExpense({...newExpense, description: e.target.value})} required />
-              </div>
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <Button variant="default" onClick={() => setExpenseModalOpen(false)} style={{ flex: 1, background: 'rgba(var(--tint-rgb),0.1)' }}>Cancel</Button>
-                <Button type="submit" variant="primary" style={{ flex: 1 }}>Save Expense</Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {isEditExpenseModalOpen && editExpenseData && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, backdropFilter: 'blur(4px)' }}>
-          <div className="animate-fade-in" style={{ width: '100%', maxWidth: '500px', background: 'var(--bg-secondary)', padding: '24px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--glass-border)', maxHeight: '90vh', overflowY: 'auto' }}>
-            <h2 style={{ marginBottom: '16px' }}>Edit Expense</h2>
-            <form onSubmit={handleEditExpenseSubmit}>
-              <div style={{ marginBottom: '12px' }}>
-                <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Expense Name</label>
-                <input type="text" className="input-field" value={editExpenseData.name} onChange={e => setEditExpenseData({...editExpenseData, name: e.target.value})} required />
-              </div>
-              <div style={{ marginBottom: '12px' }}>
-                <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Amount (₹)</label>
-                <input type="number" className="input-field" value={editExpenseData.amount} onChange={e => setEditExpenseData({...editExpenseData, amount: e.target.value})} required />
-              </div>
-              <div style={{ marginBottom: '24px' }}>
-                <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Description</label>
-                <input type="text" className="input-field" value={editExpenseData.description} onChange={e => setEditExpenseData({...editExpenseData, description: e.target.value})} required />
-              </div>
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <Button variant="default" onClick={() => setEditExpenseModalOpen(false)} style={{ flex: 1, background: 'rgba(var(--tint-rgb),0.1)' }}>Cancel</Button>
-                <Button type="submit" variant="primary" style={{ flex: 1 }}>Save Changes</Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Ticket Modal */}
       {isTicketModalOpen && (

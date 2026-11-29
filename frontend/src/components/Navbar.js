@@ -1,43 +1,16 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { FiLayout, FiUser, FiLogOut, FiMenu, FiX, FiArrowLeft, FiMapPin, FiCompass, FiSun, FiMoon } from 'react-icons/fi';
+import { FiUser, FiMenu, FiX, FiArrowLeft, FiSun, FiMoon } from 'react-icons/fi';
 import { AuthContext } from '../context/AuthContext';
-import { settingsApi, getImageUrl } from '../utils/api';
+import { getImageUrl } from '../utils/api';
 import { getTheme, setTheme } from '../utils/theme';
+import { useBranding } from '../utils/branding';
+import { SidebarLogo } from './Sidebar';
 
-// Built-in branding shown before settings load; keep in sync with the saved settings to avoid a flash
-const DEFAULT_BRANDING = {
-  navbarTitle: 'RupSan',
-  navbarLogoText: 'RS',
-  navbarLogo: 'https://res.cloudinary.com/ddxkr8fim/image/upload/v1785143094/RupSa/settings/nwexflkcesdzjault426.jpg'
-};
-
-const Navbar = () => {
-  // Start from the last-seen settings (or the built-in branding) so nothing flashes on load
-  const [settings, setSettings] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('navbarSettings')) || DEFAULT_BRANDING;
-    } catch {
-      return DEFAULT_BRANDING;
-    }
-  });
-
-  useEffect(() => {
-    const fetchSettings = async () => {
-      try {
-        const res = await settingsApi.get();
-        if (res.data.success) {
-          setSettings(res.data.settings);
-          try {
-            localStorage.setItem('navbarSettings', JSON.stringify(res.data.settings));
-          } catch {}
-        }
-      } catch (error) {
-        console.error("Failed to fetch settings", error);
-      }
-    };
-    fetchSettings();
-  }, []);
+// Top bar. Signed in: the menu lives in the sidebar, so this bar only holds the Back button
+// (and, on phones, the menu button and the site name). Signed out: the site name, theme switch and Login.
+const Navbar = ({ onOpenMenu }) => {
+  const settings = useBranding();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -52,7 +25,7 @@ const Navbar = () => {
   useEffect(() => {
     setMenuOpen(false);
   }, [location.pathname]);
-  const { user, logout } = useContext(AuthContext);
+  const { user } = useContext(AuthContext);
   
   // The logo shows on the home, login and signup pages; everywhere else a back button takes its place
   const showLogo = ['/', '/login', '/register'].includes(location.pathname);
@@ -64,10 +37,24 @@ const Navbar = () => {
 
   const isActive = (path) => location.pathname === path ? 'var(--accent-primary)' : 'var(--text-secondary)';
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+  if (user) {
+    const home = location.pathname === '/';
+    return (
+      <header className={`topbar${home ? ' topbar-home' : ''}`}>
+        <button type="button" className="topbar-menu" onClick={onOpenMenu} aria-label="Open menu"><FiMenu aria-hidden="true" /></button>
+        {home ? (
+          <Link to="/" className="topbar-brand">
+            <SidebarLogo settings={settings} size={36} />
+            <span className="sidebar-title">{settings?.navbarTitle || 'RupSan'}</span>
+          </Link>
+        ) : (
+          <button type="button" className="navbar-back" onClick={goBack} aria-label="Go back">
+            <FiArrowLeft aria-hidden="true" /> Back
+          </button>
+        )}
+      </header>
+    );
+  }
 
   return (
     <nav className="navbar" style={{ 
@@ -143,49 +130,12 @@ const Navbar = () => {
       </button>
 
       <div className={`navbar-links${menuOpen ? ' open' : ''}`} style={{ display: 'flex', gap: '24px', alignItems: 'center' }}>
-        <Link to="/" style={{ color: isActive('/'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', transition: 'var(--transition-fast)' }}>
-          <FiLayout /> Dashboard
-        </Link>
-        <Link to="/previous-yatras" style={{ color: isActive('/previous-yatras'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', transition: 'var(--transition-fast)' }}>
-          📜 Previous Yatras
-        </Link>
-        {user?.accountLevel && (
-          <Link to="/ledger" style={{ color: isActive('/ledger'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', transition: 'var(--transition-fast)' }}>
-            💰 Ledger
-          </Link>
-        )}
-        {user?.role === 'SuperAdmin' && (
-          <Link to="/all-yatras" style={{ color: isActive('/all-yatras'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', transition: 'var(--transition-fast)' }}>
-            <FiCompass /> Yatras
-          </Link>
-        )}
-        {user?.role === 'SuperAdmin' && (
-          <Link to="/centres" style={{ color: isActive('/centres'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', transition: 'var(--transition-fast)' }}>
-            <FiMapPin /> Centres
-          </Link>
-        )}
-        {(user?.role === 'Admin' || user?.role === 'SuperAdmin') && (
-          <Link to="/users" style={{ color: isActive('/users'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', transition: 'var(--transition-fast)' }}>
-            👥 Users
-          </Link>
-        )}
         <button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}>
           {theme === 'light' ? <FiMoon aria-hidden="true" /> : <FiSun aria-hidden="true" />} {theme === 'light' ? 'Dark' : 'Light'}
         </button>
-        {user ? (
-          <>
-            <Link to="/profile" style={{ color: isActive('/profile'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500' }}>
-              <FiUser /> {user.firstName} ({user.role === 'SuperAdmin' ? 'Super Admin' : user.role})
-            </Link>
-            <button onClick={handleLogout} style={{ background: 'none', border: 'none', color: 'var(--accent-danger)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', fontSize: '1rem' }}>
-              <FiLogOut /> Logout
-            </button>
-          </>
-        ) : (
-          <Link to="/login" style={{ color: isActive('/login'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', transition: 'var(--transition-fast)' }}>
-            <FiUser /> Login
-          </Link>
-        )}
+        <Link to="/login" style={{ color: isActive('/login'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', transition: 'var(--transition-fast)' }}>
+          <FiUser /> Login
+        </Link>
       </div>
     </nav>
   );
