@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import Button from './Button';
+import MoreMenu from './MoreMenu';
 import { expenseApi, getMediaUrl } from '../utils/api';
 
 // A yatra's expenses: category, payment proof, remark and who recorded each one.
@@ -236,8 +237,8 @@ const YatraExpenses = ({ yatraId, canEdit }) => {
       </td>
       {canEdit && (
         <td data-label="" style={{ ...cell, whiteSpace: 'nowrap' }}>
-          <Button variant="default" style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem', marginRight: '8px' }} onClick={() => setModal({ expense: exp })}>Edit</Button>
-          <Button variant="danger" style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem' }} onClick={() => remove(exp)}>Delete</Button>
+          <Button variant="default" style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem', marginRight: '6px' }} onClick={() => setModal({ expense: exp })}>Edit</Button>
+          <MoreMenu label="More expense actions" items={[{ label: 'Delete expense', danger: true, onClick: () => remove(exp) }]} />
         </td>
       )}
     </tr>
