@@ -2,8 +2,8 @@ import React, { useState, useContext, useMemo, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 
-// Help & FAQs: open to everyone, signed in or not. Answers are grouped by who they're for;
-// the reader's own group opens first.
+// Help & FAQs: open to everyone, signed in or not. Each reader sees only the answers for their role,
+// plus "Getting started"; signed-out visitors see only "Getting started".
 
 const GROUPS = [
   { id: 'start', label: 'Getting started' },
@@ -144,29 +144,31 @@ const textOf = (node) => {
 const Help = () => {
   const { user } = useContext(AuthContext);
   const mine = user ? groupForRole(user.role) : 'start';
+  const allowed = useMemo(() => [...new Set(['start', mine])], [mine]);
   const [group, setGroup] = useState(mine);
   const picked = useRef(false);
   // The account can load after the page opens: follow it until the reader picks a group
   useEffect(() => { if (!picked.current) setGroup(mine); }, [mine]);
   const [query, setQuery] = useState('');
 
-  const searchable = useMemo(() => FAQS.map(f => ({ ...f, text: `${f.q} ${textOf(f.a)}`.toLowerCase() })), []);
+  const searchable = useMemo(() => FAQS.filter(f => allowed.includes(f.g)).map(f => ({ ...f, text: `${f.q} ${textOf(f.a)}`.toLowerCase() })), [allowed]);
+  const current = allowed.includes(group) ? group : allowed[allowed.length - 1];
   const q = query.trim().toLowerCase();
-  const shown = q ? searchable.filter(f => q.split(/\s+/).every(w => f.text.includes(w))) : searchable.filter(f => f.g === group);
+  const shown = q ? searchable.filter(f => q.split(/\s+/).every(w => f.text.includes(w))) : searchable.filter(f => f.g === current);
   const labelOf = (id) => GROUPS.find(x => x.id === id).label;
 
   return (
     <div className="animate-fade-in help-page" style={{ padding: '24px 20px', maxWidth: '860px', margin: '0 auto' }}>
       <h1 style={{ fontSize: '2rem', marginBottom: '6px' }}>Help &amp; FAQs</h1>
-      <p style={{ marginBottom: '20px' }}>Answers to common questions, by who they're for. {user ? <>You're seeing <strong>{labelOf(mine)}</strong> first.</> : <>Not signed in yet? Start with <strong>Getting started</strong>.</>}</p>
+      <p style={{ marginBottom: '20px' }}>Answers to common questions. {user && mine !== 'start' ? <>Showing help for <strong>{mine === 'superadmin' ? 'the Super Admin' : labelOf(mine).toLowerCase()}</strong>.</> : <>Sign in to see help for your role.</>}</p>
 
       <input type="search" className="input-field" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search help, e.g. “enrol”, “seat”, “refund”" aria-label="Search help" style={{ marginBottom: '14px' }} />
 
-      {!q && (
+      {!q && allowed.length > 1 && (
         <div role="tablist" aria-label="Who the answers are for" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
-          {GROUPS.map(gr => (
-            <button key={gr.id} type="button" role="tab" aria-selected={group === gr.id} onClick={() => { picked.current = true; setGroup(gr.id); }} className={`help-tab${group === gr.id ? ' active' : ''}`}>
-              {gr.label}{gr.id === mine && user ? ' · you' : ''}
+          {GROUPS.filter(gr => allowed.includes(gr.id)).map(gr => (
+            <button key={gr.id} type="button" role="tab" aria-selected={current === gr.id} onClick={() => { picked.current = true; setGroup(gr.id); }} className={`help-tab${current === gr.id ? ' active' : ''}`}>
+              {gr.label}
             </button>
           ))}
         </div>
