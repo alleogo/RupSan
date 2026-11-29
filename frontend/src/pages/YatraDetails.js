@@ -284,13 +284,15 @@ const YatraDetails = () => {
       if (editYatraData.newThumbnail) formData.append('thumbnail', editYatraData.newThumbnail);
       if (editYatraData.newQrCode) formData.append('qrCode', editYatraData.newQrCode);
 
+      const oldFee = Number(yatra.registrationFee) || 0;
       const res = await yatraApi.update(id, formData);
       if (res.data.success) {
         setYatra(res.data.yatra);
-        // A new registration fee is applied to every enrolment; show it in the registrations log
+        // A new registration fee replaces the old fee on enrolments (amounts set by hand stay);
+        // show it in the registrations log
         if (res.data.registrationsUpdated) {
           const fee = res.data.yatra.registrationFee;
-          setRegistrationsLog(log => log.map(reg => ({ ...reg, amountToBePaid: fee })));
+          setRegistrationsLog(log => log.map(reg => ((reg.amountToBePaid || 0) === oldFee ? { ...reg, amountToBePaid: fee } : reg)));
         }
         setEditYatraModalOpen(false);
       }

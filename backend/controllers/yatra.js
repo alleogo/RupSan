@@ -207,13 +207,14 @@ exports.updateYatra = async (req, res) => {
 
         await yatra.save();
 
-        // A new registration fee applies to everyone enrolled (approved or waiting), so the
-        // registrations log shows the new amount to be paid
+        // A new registration fee applies to everyone enrolled (approved or waiting) who was paying
+        // the old fee, so the registrations log shows the new amount. Amounts a manager set by hand
+        // (e.g. a discount) are left as they are.
         let registrationsUpdated = 0;
         const newFee = Number(yatra.registrationFee) || 0;
         if (newFee !== oldFee) {
             const result = await YatraRegistration.updateMany(
-                { yatra: yatra._id, status: { $in: ["Pending", "Approved"] } },
+                { yatra: yatra._id, status: { $in: ["Pending", "Approved"] }, amountToBePaid: oldFee },
                 { $set: { amountToBePaid: newFee } }
             );
             registrationsUpdated = result.modifiedCount || 0;
