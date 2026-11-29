@@ -1191,3 +1191,94 @@ p {
 .more-menu-item.danger {
   color: var(--accent-danger);
 }
+
+/* Seat allotment sheet (components/AllotmentGrid.js) */
+.seat-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--inset-bg);
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+.seat-grid {
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  outline: none;
+}
+.seat-grid:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+.seat-grid table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+.seat-grid th,
+.seat-grid td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+.seat-grid tbody tr:last-child td {
+  border-bottom: none;
+}
+.seat-grid th {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: var(--bg-secondary);
+}
+.seat-grid td {
+  background: var(--bg-secondary);
+}
+/* "Allotted to" stays in view when the table scrolls sideways */
+.seat-grid .sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 220px;
+  border-right: 1px solid var(--border-color);
+}
+.seat-grid td.allot.editable {
+  cursor: cell;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.seat-grid td.allot.editable:hover {
+  background: linear-gradient(rgba(var(--tint-rgb), 0.05), rgba(var(--tint-rgb), 0.05)), var(--bg-secondary);
+}
+.seat-grid tr.selected td.allot {
+  background: linear-gradient(color-mix(in srgb, var(--accent-primary) 18%, transparent), color-mix(in srgb, var(--accent-primary) 18%, transparent)), var(--bg-secondary);
+}
+.seat-grid tr.selected td:not(.allot) {
+  background: linear-gradient(color-mix(in srgb, var(--accent-primary) 6%, transparent), color-mix(in srgb, var(--accent-primary) 6%, transparent)), var(--bg-secondary);
+}
+.seat-grid td.allot.active {
+  box-shadow: inset 0 0 0 2px var(--accent-primary);
+}
+.seat-grid .allot-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--input-bg-focus);
+  border: 1px solid var(--accent-primary);
+  border-radius: 4px;
+  outline: none;
+}
+@media (max-width: 600px) {
+  .seat-grid .sticky-col {
+    min-width: 150px;
+  }
+  .seat-grid th,
+  .seat-grid td {
+    padding: 8px 10px;
+  }
+}

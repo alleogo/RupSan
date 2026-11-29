@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
 
-// TicketSheet Model - A yatra's ticket allotment sheet: a small spreadsheet with columns the
-// managers name themselves and free-text cells. One per yatra.
+// TicketSheet Model - A yatra's seat allotment settings: who else may edit it and its share link.
+// The sheet itself is built from the yatra's tickets (see controllers/ticketSheet.js).
+// "columns" and "rows" hold the older hand-typed sheet, kept view-only so nothing is lost.
 
 const columnSchema = new mongoose.Schema({
     key: { type: String, required: true },          // stable id; cells refer to it, so renaming keeps data
@@ -30,9 +31,12 @@ const ticketSheetSchema = new mongoose.Schema({
         default: null,
         index: { unique: true, partialFilterExpression: { shareToken: { $type: "string" } } }
     },
-    // Bumped on every save so two editors can't silently overwrite each other
+    // Bumped on every save of the old hand-typed sheet
     version: { type: Number, default: 0 },
-    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    // Last change to "Allotted to"
+    allottedAt: { type: Date, default: null },
+    allottedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }
 }, { timestamps: true });
 
 module.exports = mongoose.model("TicketSheet", ticketSheetSchema);

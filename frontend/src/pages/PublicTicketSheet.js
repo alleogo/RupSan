@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import Card from '../components/Card';
-import Button from '../components/Button';
-import { SheetTable, downloadSheetCsv } from '../components/TicketSheet';
+import { JourneySheets, LegacySheet } from '../components/TicketSheet';
 import { ticketSheetApi } from '../utils/api';
 
 // A yatra's seat allotment sheet opened from a share link: view only, no sign-in needed
@@ -30,14 +29,14 @@ const PublicTicketSheet = () => {
           <h1 style={{ fontSize: '1.8rem', marginBottom: '6px' }}>{data.yatra.title}</h1>
           <p style={{ marginBottom: '20px' }}>📍 {data.yatra.destination} · 📅 {date(data.yatra.startDate)} – {date(data.yatra.endDate)}</p>
           <Card>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '10px' }}>
-              <h2>Seat Allotment</h2>
-              {data.sheet.rows.length > 0 && <Button variant="default" style={{ width: 'auto' }} onClick={() => downloadSheetCsv(data.sheet, data.yatra.title)}>⬇ CSV</Button>}
-            </div>
-            {data.sheet.updatedAt && (
-              <p style={{ fontSize: '0.8rem', marginBottom: '14px' }}>Last updated {new Date(data.sheet.updatedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p>
+            <h2 style={{ marginBottom: '6px' }}>Seat Allotment</h2>
+            {data.updatedAt && (
+              <p style={{ fontSize: '0.8rem', marginBottom: '14px' }}>Last allotted {new Date(data.updatedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p>
             )}
-            <SheetTable sheet={data.sheet} />
+            {data.journeys.length
+              ? <JourneySheets journeys={data.journeys} storageKey={`seatJourney:public:${token}`} title={data.yatra.title} />
+              : <p>Nothing has been allotted yet.</p>}
+            {data.legacy && <LegacySheet sheet={data.legacy} title={data.yatra.title} />}
           </Card>
         </>
       )}

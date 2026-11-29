@@ -4,19 +4,19 @@ const TicketSheet = require("../models/TicketSheet");
 const Yatra = require("../models/Yatra");
 const User = require("../models/User");
 const YatraRegistration = require("../models/YatraRegistration");
+const Ticket = require("../models/Ticket");
 const { idOf, canSeeYatra, canManageYatra, isYatraManager } = require("../utils/yatraAccess");
 
-// Seat allotment sheet for a yatra.
-// Edit: the yatra's managers, its centre's admins, and the editors they choose.
+// Seat allotment for a yatra: one sheet per train journey, built from the uploaded tickets.
+// "Name on ticket", "Coach / Seat / Berth", "Train No." and "PNR" come from the ticket PDFs;
+// "Allotted to" is typed in on the sheet.
+// Edit (Allotted to): the yatra's managers, its centre's admins, and the editors they choose.
 // View: also managers/admins who can see the yatra, participants approved for it, and the Super Admin.
 // Anyone with the share link can view it without signing in.
 
-const LIMITS = { columns: 30, rows: 500, columnName: 60, cell: 300 };
-const DEFAULT_COLUMNS = ["Name", "Train / Bus", "Coach", "Seat", "PNR"];
 const PERSON = "firstName lastName email role";
-
-const newKey = () => crypto.randomBytes(6).toString("hex");
-const defaultSheet = () => ({ columns: DEFAULT_COLUMNS.map(name => ({ key: newKey(), name })), rows: [], editors: [], shareToken: null, version: 0, updatedAt: null, updatedBy: null });
+const MAX_CHANGES = 500;
+const MAX_ALLOTTED = 120;
 
 const loadYatra = async (req, res) => {
     const { yatraId } = req.params;
@@ -40,104 +40,175 @@ const accessFor = async (user, yatra, sheet) => {
     return { view: Boolean(approved), edit: false, manage: false };
 };
 
-// Sheet as sent to the browser
-const present = (sheet, access) => {
-    const out = {
+// Old sheets were typed in by hand (any columns). Kept so nothing is lost; shown view-only.
+const legacyOf = (sheet) => {
+    if (!sheet || !sheet.rows || !sheet.rows.some(r => r.cells && (r.cells.size || Object.keys(r.cells).length))) return null;
+    return {
         columns: sheet.columns.map(c => ({ key: c.key, name: c.name })),
-        rows: sheet.rows.map(r => ({ key: r.key, cells: Object.fromEntries(r.cells instanceof Map ? r.cells : Object.entries(r.cells || {})) })),
-        version: sheet.version || 0,
-        updatedAt: sheet.updatedAt || null,
-        updatedBy: sheet.updatedBy && sheet.updatedBy.firstName ? `${sheet.updatedBy.firstName} ${sheet.updatedBy.lastName}`.trim() : null
+        rows: sheet.rows.map(r => ({ key: r.key, cells: Object.fromEntries(r.cells instanceof Map ? r.cells : Object.entries(r.cells || {})) }))
     };
-    if (access && access.manage) {
-        out.shareToken = sheet.shareToken || null;
-        out.editors = (sheet.editors || []).filter(e => e && e.firstName);
-    }
-    return out;
 };
+
+const shortDay = (d) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "");
+const stationKey = (st) => (st ? (st.code || st.name || "").toUpperCase() : "");
+const placeOf = (st) => (st ? (st.code ? `${st.name} (${st.code})` : st.name) : "");
+
+// Order seats by coach, then seat number; waitlisted after, cancelled last
+const seatOrder = (row) => {
+    const p = String(row.position || "");
+    const m = p.match(/^([A-Z]+)(\d*)\s*\/\s*(\d+)/i);
+    if (m) return [0, m[1].toUpperCase(), Number(m[2] || 0), Number(m[3])];
+    if (/^cancel/i.test(p)) return [3, "", 0, 0];
+    if (!p) return [2, "", 0, 0];
+    return [1, p, 0, 0];
+};
+const compareSeats = (a, b) => {
+    const x = seatOrder(a), y = seatOrder(b);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return 0;
+};
+
+// Tickets -> sheets, one per journey (train, from, to, date), plus tickets that couldn't be placed
+const buildJourneys = (tickets) => {
+    const groups = new Map();
+    const needsDetails = [];
+    for (const t of tickets) {
+        const d = t.details;
+        if (!d || !d.trainNumber || !d.from || !d.to || !(d.passengers || []).length) {
+            needsDetails.push(t);
+            continue;
+        }
+        const key = [d.trainNumber, stationKey(d.from), stationKey(d.to), d.journeyDate || ""].join("|");
+        if (!groups.has(key)) {
+            groups.set(key, {
+                key,
+                label: `${d.trainNumber}.${stationKey(d.from)}->${stationKey(d.to)}`,
+                train: { number: d.trainNumber, name: d.trainName || "" },
+                from: placeOf(d.from),
+                to: placeOf(d.to),
+                boarding: new Set(),
+                classes: new Set(),
+                journeyDate: d.journeyDate || "",
+                journeyOn: d.journeyOn || null,
+                departure: d.departure || "",
+                arrival: d.arrival || "",
+                pnrs: new Set(),
+                rows: []
+            });
+        }
+        const g = groups.get(key);
+        if (d.trainName && !g.train.name) g.train.name = d.trainName;
+        if (!g.departure && d.departure) g.departure = d.departure;
+        if (!g.arrival && d.arrival) g.arrival = d.arrival;
+        if (d.boarding) g.boarding.add(placeOf(d.boarding));
+        if (d.travelClass) g.classes.add(d.travelClass);
+        if (d.pnr) g.pnrs.add(d.pnr);
+        d.passengers.forEach(p => g.rows.push({
+            ticket: String(t._id),
+            passenger: String(p._id),
+            allottedTo: p.allottedTo || "",
+            name: p.name || "",
+            position: p.position || "",
+            trainNumber: d.trainNumber,
+            pnr: d.pnr || ""
+        }));
+    }
+    const journeys = [...groups.values()].map(g => ({
+        ...g,
+        boarding: [...g.boarding],
+        classes: [...g.classes],
+        pnrs: g.pnrs.size,
+        rows: g.rows.sort(compareSeats)
+    }));
+    journeys.sort((a, b) => (a.journeyOn ? new Date(a.journeyOn).getTime() : Infinity) - (b.journeyOn ? new Date(b.journeyOn).getTime() : Infinity) || a.label.localeCompare(b.label));
+    // Same train and stations on different days: tell them apart by the date
+    const counts = journeys.reduce((m, j) => m.set(j.label, (m.get(j.label) || 0) + 1), new Map());
+    journeys.forEach(j => { if (counts.get(j.label) > 1 && j.journeyOn) j.label += ` (${shortDay(j.journeyOn)})`; });
+    return { journeys, needsDetails };
+};
+
+const updatedInfo = (sheet) => ({
+    updatedAt: (sheet && sheet.allottedAt) || null,
+    updatedBy: sheet && sheet.allottedBy && sheet.allottedBy.firstName ? `${sheet.allottedBy.firstName} ${sheet.allottedBy.lastName || ""}`.trim() : null
+});
 
 // GET /ticket-sheet/:yatraId
 exports.getSheet = async (req, res) => {
     try {
         const yatra = await loadYatra(req, res);
         if (!yatra) return;
-        const sheet = await TicketSheet.findOne({ yatra: yatra._id }).populate("updatedBy", "firstName lastName").populate("editors", PERSON);
+        const sheet = await TicketSheet.findOne({ yatra: yatra._id }).populate("allottedBy", "firstName lastName").populate("editors", PERSON);
         const access = await accessFor(req.user, yatra, sheet);
         if (!access.view) return res.status(403).json({ success: false, message: "The seat allotment sheet is for participants approved for this yatra" });
-        return res.status(200).json({ success: true, sheet: present(sheet || defaultSheet(), access), can: access, exists: Boolean(sheet) });
+
+        const tickets = await Ticket.find({ yatra: yatra._id }).select("name from to ticketFile details createdAt").sort({ createdAt: 1 });
+        const { journeys, needsDetails } = buildJourneys(tickets);
+        const out = { success: true, journeys, legacy: legacyOf(sheet), can: access, ...updatedInfo(sheet) };
+
+        if (access.manage) {
+            out.shareToken = (sheet && sheet.shareToken) || null;
+            out.editors = ((sheet && sheet.editors) || []).filter(e => e && e.firstName);
+            // Tickets that aren't on a sheet yet, so the managers can read or fill them in
+            out.needsDetails = needsDetails.map(t => ({
+                _id: t._id,
+                name: t.name,
+                from: t.from,
+                to: t.to,
+                ticketFile: t.ticketFile,
+                status: t.details ? t.details.status : "notRead",
+                details: t.details || null
+            }));
+            out.ticketCount = tickets.length;
+        }
+        if (access.edit) {
+            // Names to suggest in "Allotted to": the yatra's approved participants
+            const regs = await YatraRegistration.find({ yatra: yatra._id, status: "Approved" }).populate("user", "firstName lastName");
+            out.suggestions = [...new Set(regs.map(r => r.user && `${r.user.firstName} ${r.user.lastName || ""}`.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+        }
+        return res.status(200).json(out);
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }
 };
 
-// Check and clean the columns and rows sent by an editor
-const readSheet = (body) => {
-    const bad = (message) => Object.assign(new Error(message), { status: 400 });
-    const columns = Array.isArray(body.columns) ? body.columns : null;
-    const rows = Array.isArray(body.rows) ? body.rows : null;
-    if (!columns || !rows) throw bad("Send the sheet's columns and rows");
-    if (!columns.length) throw bad("Keep at least one column");
-    if (columns.length > LIMITS.columns) throw bad(`A sheet can have up to ${LIMITS.columns} columns`);
-    if (rows.length > LIMITS.rows) throw bad(`A sheet can have up to ${LIMITS.rows} rows`);
-
-    const keyOk = (k) => typeof k === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(k);
-    const seen = new Set();
-    const cleanColumns = columns.map((c, i) => {
-        const key = keyOk(c && c.key) ? c.key : newKey();
-        if (seen.has(key)) throw bad("Two columns have the same id");
-        seen.add(key);
-        const name = String((c && c.name) || "").trim().slice(0, LIMITS.columnName);
-        if (!name) throw bad(`Column ${i + 1} needs a name`);
-        return { key, name };
-    });
-    const rowKeys = new Set();
-    const cleanRows = rows.map(r => {
-        let key = keyOk(r && r.key) ? r.key : newKey();
-        if (rowKeys.has(key)) key = newKey();
-        rowKeys.add(key);
-        const cells = {};
-        for (const c of cleanColumns) {
-            const value = String(((r && r.cells) || {})[c.key] ?? "").slice(0, LIMITS.cell);
-            if (value.trim()) cells[c.key] = value;
-        }
-        return { key, cells };
-    });
-    return { columns: cleanColumns, rows: cleanRows };
-};
-
-// PUT /ticket-sheet/:yatraId { columns, rows, version }
-exports.saveSheet = async (req, res) => {
+// PUT /ticket-sheet/:yatraId/allotments { changes: [{ ticket, passenger, allottedTo }] }
+// Each cell is saved on its own, so two editors working on different seats don't overwrite each other.
+exports.saveAllotments = async (req, res) => {
     try {
         const yatra = await loadYatra(req, res);
         if (!yatra) return;
-        let sheet = await TicketSheet.findOne({ yatra: yatra._id });
+        const sheet = await TicketSheet.findOne({ yatra: yatra._id });
         const access = await accessFor(req.user, yatra, sheet);
         if (!access.edit) return res.status(403).json({ success: false, message: "You can view this sheet but not edit it" });
 
-        const { columns, rows } = readSheet(req.body);
-        const version = Number(req.body.version) || 0;
-        const update = { columns, rows, updatedBy: req.user.id };
-
-        if (!sheet) {
-            try {
-                sheet = await TicketSheet.create({ yatra: yatra._id, ...update, version: 1 });
-            } catch (err) {
-                if (err.code === 11000) return res.status(409).json({ success: false, message: "Someone else saved the sheet first. Reload to see their changes." });
-                throw err;
+        const changes = Array.isArray(req.body && req.body.changes) ? req.body.changes : null;
+        if (!changes || !changes.length) return res.status(400).json({ success: false, message: "Nothing to save" });
+        if (changes.length > MAX_CHANGES) return res.status(400).json({ success: false, message: `Up to ${MAX_CHANGES} cells at a time` });
+        const ops = [];
+        for (const c of changes) {
+            if (!c || !mongoose.Types.ObjectId.isValid(c.ticket) || !mongoose.Types.ObjectId.isValid(c.passenger)) {
+                return res.status(400).json({ success: false, message: "One of the rows isn't on this sheet any more. Reload the sheet." });
             }
-        } else {
-            // Only save over the version this editor started from
-            sheet = await TicketSheet.findOneAndUpdate(
-                { _id: sheet._id, version },
-                { $set: update, $inc: { version: 1 } },
-                { new: true }
-            );
-            if (!sheet) return res.status(409).json({ success: false, message: "Someone else saved the sheet while you were editing. Reload to see their changes." });
+            const value = String(c.allottedTo ?? "").replace(/\s+/g, " ").trim();
+            if (value.length > MAX_ALLOTTED) return res.status(400).json({ success: false, message: `"Allotted to" can be up to ${MAX_ALLOTTED} characters` });
+            ops.push({
+                updateOne: {
+                    filter: { _id: c.ticket, yatra: yatra._id, "details.passengers._id": c.passenger },
+                    update: { $set: { "details.passengers.$.allottedTo": value } }
+                }
+            });
         }
-        await sheet.populate([{ path: "updatedBy", select: "firstName lastName" }, { path: "editors", select: PERSON }]);
-        return res.status(200).json({ success: true, message: "Sheet saved", sheet: present(sheet, access) });
+        const result = await Ticket.bulkWrite(ops, { ordered: false });
+        const missing = ops.length - result.matchedCount;
+        await TicketSheet.updateOne({ yatra: yatra._id }, { $set: { allottedAt: new Date(), allottedBy: req.user.id } }, { upsert: true });
+        return res.status(200).json({
+            success: true,
+            message: missing ? `Saved ${result.matchedCount}; ${missing} row(s) were removed meanwhile. Reload the sheet.` : "Saved",
+            saved: result.matchedCount,
+            missing
+        });
     } catch (error) {
-        return res.status(error.status || 500).json({ success: false, message: error.message });
+        return res.status(500).json({ success: false, message: error.message });
     }
 };
 
@@ -146,8 +217,7 @@ const sheetFor = async (yatra) => {
     const existing = await TicketSheet.findOne({ yatra: yatra._id });
     if (existing) return existing;
     try {
-        const { columns } = defaultSheet();
-        return await TicketSheet.create({ yatra: yatra._id, columns, rows: [] });
+        return await TicketSheet.create({ yatra: yatra._id, columns: [], rows: [] });
     } catch (err) {
         if (err.code === 11000) return TicketSheet.findOne({ yatra: yatra._id });
         throw err;
@@ -235,13 +305,15 @@ exports.publicSheet = async (req, res) => {
         if (!sheet) return res.status(404).json({ success: false, message: "This link doesn't work. Ask the yatra's manager for a new one." });
         const yatra = await Yatra.findById(sheet.yatra).select("title destination startDate endDate");
         if (!yatra) return res.status(404).json({ success: false, message: "This yatra no longer exists." });
+        const tickets = await Ticket.find({ yatra: yatra._id }).select("details createdAt").sort({ createdAt: 1 });
         return res.status(200).json({
             success: true,
             yatra: { title: yatra.title, destination: yatra.destination, startDate: yatra.startDate, endDate: yatra.endDate },
-            sheet: present(sheet, null)
+            journeys: buildJourneys(tickets).journeys,
+            legacy: legacyOf(sheet),
+            updatedAt: sheet.allottedAt || null
         });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }
 };
-

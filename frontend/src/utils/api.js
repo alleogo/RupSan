@@ -49,7 +49,7 @@ export const yatraManagerApi = {
 // A yatra's seat allotment sheet
 export const ticketSheetApi = {
   get: (yatraId) => api.get(`/ticket-sheet/${yatraId}`),
-  save: (yatraId, data) => api.put(`/ticket-sheet/${yatraId}`, data), // { columns, rows, version }
+  saveAllotments: (yatraId, changes) => api.put(`/ticket-sheet/${yatraId}/allotments`, { changes }), // [{ ticket, passenger, allottedTo }]
   shareLink: (yatraId, action) => api.post(`/ticket-sheet/${yatraId}/share-link`, { action }), // create | replace | off
   editorCandidates: (yatraId) => api.get(`/ticket-sheet/${yatraId}/editor-candidates`),
   setEditors: (yatraId, userIds) => api.put(`/ticket-sheet/${yatraId}/editors`, { userIds }),
@@ -97,7 +97,10 @@ export const ticketApi = {
   getAll: (yatraId) => api.get(`/ticket/${yatraId}`),
   add: (data) => api.post('/ticket/add', data),
   update: (id, data) => api.put(`/ticket/${id}`, data),
-  delete: (id) => api.delete(`/ticket/${id}`)
+  delete: (id) => api.delete(`/ticket/${id}`),
+  readAgain: (id) => api.post(`/ticket/${id}/read`),             // read the ticket PDF again
+  readNew: (yatraId) => api.post(`/ticket/read-new/${yatraId}`),  // read tickets uploaded before PDFs were read
+  updateDetails: (id, details) => api.put(`/ticket/${id}/details`, details)
 };
 
 export const registrationApi = {

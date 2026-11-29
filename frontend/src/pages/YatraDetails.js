@@ -9,6 +9,7 @@ import VisibilityPicker from '../components/VisibilityPicker';
 import { visibilityLabel, visibilityValue, userCentreId, managerNames } from '../utils/yatraAccess';
 import YatraManagersModal from '../components/YatraManagersModal';
 import TicketSheet from '../components/TicketSheet';
+import TicketDetailsModal from '../components/TicketDetailsModal';
 import YatraExpenses from '../components/YatraExpenses';
 import MoreMenu from '../components/MoreMenu';
 import ConfirmDelete from '../components/ConfirmDelete';
@@ -28,6 +29,8 @@ const YatraDetails = () => {
   const [registrationsLog, setRegistrationsLog] = useState([]);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [ticketToDelete, setTicketToDelete] = useState(null);
+  const [ticketDetailsFor, setTicketDetailsFor] = useState(null);
+  const [ticketNotice, setTicketNotice] = useState('');
   // Expense requests waiting on me (managers: to review; participants: sent back to me)
   const [expenseReqCount, setExpenseReqCount] = useState(0);
   const [requests, setRequests] = useState([]);
@@ -123,6 +126,13 @@ const YatraDetails = () => {
   }, [id, user]);
 
   /* --- Ticket Handlers --- */
+  // What was read from a ticket's PDF, for the Tickets tab
+  const ticketReadNotice = (t) => {
+    const d = t.details;
+    if (d && d.trainNumber && d.passengers?.length) return `Read from the PDF: train ${d.trainNumber}, ${d.passengers.length} passenger${d.passengers.length === 1 ? '' : 's'}. They're on the Seat Allotment sheet.`;
+    if (d && d.status === 'notPdf') return "This ticket isn't a PDF, so its seats couldn't be read. Use ⋯ › Ticket details to type them in.";
+    return "Couldn't read the seats from this ticket. Use ⋯ › Ticket details to type them in.";
+  };
   const handleAddTicket = async (e) => {
     e.preventDefault();
     try {
@@ -142,6 +152,7 @@ const YatraDetails = () => {
       const res = await ticketApi.add(formData); 
       if (res.data.success) {
         setTickets([...tickets, res.data.ticket]);
+        setTicketNotice(ticketReadNotice(res.data.ticket));
         setTicketModalOpen(false);
         setNewTicket({ name: '', from: '', to: '', paymentBy: '', ticketFile: null, ticketCancellationFile: null });
       }
@@ -168,6 +179,7 @@ const YatraDetails = () => {
       const res = await ticketApi.update(editTicketData._id, formData);
       if (res.data.success) {
         setTickets(tickets.map(t => t._id === res.data.ticket._id ? res.data.ticket : t));
+        if (editTicketData.newTicketFile) setTicketNotice(ticketReadNotice(res.data.ticket));
         setEditTicketModalOpen(false);
       }
     } catch (error) {
@@ -353,6 +365,9 @@ const YatraDetails = () => {
           <p><strong>{yatra.title}</strong> will be removed for everyone, along with its seat allotment sheet and expense requests. This can't be undone.</p>
         </ConfirmDelete>
       )}
+      {ticketDetailsFor && (
+        <TicketDetailsModal ticket={ticketDetailsFor} onClose={() => setTicketDetailsFor(null)} onSaved={(t) => { setTickets(list => list.map(x => x._id === t._id ? t : x)); setTicketDetailsFor(null); setTicketNotice('Ticket details saved. They\'re on the Seat Allotment sheet.'); }} />
+      )}
       {ticketToDelete && (
         <ConfirmDelete title="Delete this ticket?" confirmLabel="Delete ticket" onConfirm={() => handleDeleteTicket(ticketToDelete._id)} onClose={() => setTicketToDelete(null)}>
           <p><strong>{ticketToDelete.name}</strong> ({ticketToDelete.from} ➔ {ticketToDelete.to}) and its files will be removed. This can't be undone.</p>
@@ -493,6 +508,7 @@ const YatraDetails = () => {
                   <h2>Tickets</h2>
                   {isYatraOwner && <Button style={{ width: 'auto' }} onClick={() => setTicketModalOpen(true)}>+ Add Ticket</Button>}
                 </div>
+                {ticketNotice && <p role="status" style={{ fontSize: '0.9rem', marginBottom: '14px', color: 'var(--text-primary)' }}>{ticketNotice}</p>}
                 
                 {tickets.length > 0 ? (
                   <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
@@ -500,6 +516,7 @@ const YatraDetails = () => {
                       <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
                         <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Name</th>
                         <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>From - To</th>
+                        <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Train / Seats</th>
                         <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Payment By</th>
                         <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Files</th>
                         <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Actions</th>
@@ -510,6 +527,16 @@ const YatraDetails = () => {
                         <tr key={ticket._id} style={{ borderBottom: '1px solid rgba(var(--tint-rgb),0.05)' }}>
                           <td style={{ padding: '12px' }}>{ticket.name}</td>
                           <td style={{ padding: '12px' }}>{ticket.from} ➔ {ticket.to}</td>
+                          <td style={{ padding: '12px', fontSize: '0.9rem' }}>
+                            {ticket.details?.trainNumber && ticket.details.passengers?.length ? (
+                              <>
+                                {ticket.details.trainNumber}{ticket.details.journeyDate ? ` · ${ticket.details.journeyDate}` : ''}
+                                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{ticket.details.passengers.length} passenger{ticket.details.passengers.length === 1 ? '' : 's'}{ticket.details.pnr ? ` · PNR ${ticket.details.pnr}` : ''}</div>
+                              </>
+                            ) : (
+                              <span style={{ color: 'var(--accent-warning)' }}>{ticket.details ? 'Not read' : 'Not read yet'}</span>
+                            )}
+                          </td>
                           <td style={{ padding: '12px' }}>{ticket.paymentBy}</td>
                           <td style={{ padding: '12px' }}>
                             {ticket.ticketFile && <a href={getMediaUrl(ticket.ticketFile)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', marginRight: '12px' }}>Ticket 📎</a>}
@@ -519,7 +546,10 @@ const YatraDetails = () => {
                             {isYatraOwner && (
                               <>
                                 <Button variant="default" style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem', marginRight: '6px' }} onClick={() => { setEditTicketData(ticket); setEditTicketModalOpen(true); }}>Edit</Button>
-                                <MoreMenu label="More ticket actions" items={[{ label: 'Delete ticket', danger: true, onClick: () => setTicketToDelete(ticket) }]} />
+                                <MoreMenu label="More ticket actions" items={[
+                                  { label: 'Ticket details…', onClick: () => setTicketDetailsFor(ticket) },
+                                  { label: 'Delete ticket', danger: true, onClick: () => setTicketToDelete(ticket) }
+                                ]} />
                               </>
                             )}
                           </td>
@@ -698,11 +728,11 @@ const YatraDetails = () => {
               <div style={{ display: 'flex', gap: '12px', marginBottom: '12px' }}>
                 <div style={{ flex: 1 }}>
                   <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>From</label>
-                  <input type="text" className="input-field" value={newTicket.from} onChange={e => setNewTicket({...newTicket, from: e.target.value})} required />
+                  <input type="text" className="input-field" value={newTicket.from} onChange={e => setNewTicket({...newTicket, from: e.target.value})} placeholder="From the PDF" />
                 </div>
                 <div style={{ flex: 1 }}>
                   <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>To</label>
-                  <input type="text" className="input-field" value={newTicket.to} onChange={e => setNewTicket({...newTicket, to: e.target.value})} required />
+                  <input type="text" className="input-field" value={newTicket.to} onChange={e => setNewTicket({...newTicket, to: e.target.value})} placeholder="From the PDF" />
                 </div>
               </div>
               <div style={{ marginBottom: '12px' }}>
@@ -711,7 +741,8 @@ const YatraDetails = () => {
               </div>
               <div style={{ marginBottom: '12px' }}>
                 <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Ticket File</label>
-                <input type="file" className="input-field" onChange={e => setNewTicket({...newTicket, ticketFile: e.target.files[0]})} required />
+                <input type="file" className="input-field" accept="application/pdf,image/*" onChange={e => setNewTicket({...newTicket, ticketFile: e.target.files[0]})} required />
+                <p style={{ fontSize: '0.8rem', marginTop: '4px' }}>Upload the IRCTC e-ticket PDF: the train, names and seats are read from it for Seat Allotment. From and To are filled in from it if you leave them empty.</p>
               </div>
               <div style={{ marginBottom: '24px' }}>
                 <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Ticket Cancellation File (optional)</label>
