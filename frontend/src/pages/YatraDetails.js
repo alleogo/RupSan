@@ -11,7 +11,7 @@ import YatraManagersModal from '../components/YatraManagersModal';
 import TicketSheet from '../components/TicketSheet';
 import YatraExpenses from '../components/YatraExpenses';
 import MoreMenu from '../components/MoreMenu';
-import ConfirmDeleteYatra from '../components/ConfirmDeleteYatra';
+import ConfirmDelete from '../components/ConfirmDelete';
 import ExpenseRequests, { requestsNeedingAction } from '../components/ExpenseRequests';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 
@@ -27,6 +27,7 @@ const YatraDetails = () => {
   const [tickets, setTickets] = useState([]);
   const [registrationsLog, setRegistrationsLog] = useState([]);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [ticketToDelete, setTicketToDelete] = useState(null);
   // Expense requests waiting on me (managers: to review; participants: sent back to me)
   const [expenseReqCount, setExpenseReqCount] = useState(0);
   const [requests, setRequests] = useState([]);
@@ -174,14 +175,11 @@ const YatraDetails = () => {
     }
   };
 
+  // Called from the confirmation window (which shows any error)
   const handleDeleteTicket = async (ticketId) => {
-    if(!window.confirm("Are you sure you want to delete this ticket?")) return;
-    try {
-      await ticketApi.delete(ticketId);
-      setTickets(tickets.filter(t => t._id !== ticketId));
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to delete ticket');
-    }
+    await ticketApi.delete(ticketId);
+    setTickets(list => list.filter(t => t._id !== ticketId));
+    setTicketToDelete(null);
   };
 
   /* --- Registration / Enrollment Handlers --- */
@@ -350,7 +348,16 @@ const YatraDetails = () => {
 
   return (
     <>
-      {confirmDeleteOpen && <ConfirmDeleteYatra title={yatra.title} onConfirm={handleDeleteYatra} onClose={() => setConfirmDeleteOpen(false)} />}
+      {confirmDeleteOpen && (
+        <ConfirmDelete title="Delete this yatra?" confirmLabel="Delete yatra" onConfirm={handleDeleteYatra} onClose={() => setConfirmDeleteOpen(false)}>
+          <p><strong>{yatra.title}</strong> will be removed for everyone, along with its seat allotment sheet and expense requests. This can't be undone.</p>
+        </ConfirmDelete>
+      )}
+      {ticketToDelete && (
+        <ConfirmDelete title="Delete this ticket?" confirmLabel="Delete ticket" onConfirm={() => handleDeleteTicket(ticketToDelete._id)} onClose={() => setTicketToDelete(null)}>
+          <p><strong>{ticketToDelete.name}</strong> ({ticketToDelete.from} ➔ {ticketToDelete.to}) and its files will be removed. This can't be undone.</p>
+        </ConfirmDelete>
+      )}
       <div className="animate-fade-in" style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto' }}>
       {/* Header: 5:2 thumbnail (same shape as the yatra cards) beside the yatra details */}
       <div className="yatra-header" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 9fr) minmax(0, 11fr)', gap: '32px', alignItems: 'center', marginBottom: '32px' }}>
@@ -512,7 +519,7 @@ const YatraDetails = () => {
                             {isYatraOwner && (
                               <>
                                 <Button variant="default" style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem', marginRight: '6px' }} onClick={() => { setEditTicketData(ticket); setEditTicketModalOpen(true); }}>Edit</Button>
-                                <MoreMenu label="More ticket actions" items={[{ label: 'Delete ticket', danger: true, onClick: () => handleDeleteTicket(ticket._id) }]} />
+                                <MoreMenu label="More ticket actions" items={[{ label: 'Delete ticket', danger: true, onClick: () => setTicketToDelete(ticket) }]} />
                               </>
                             )}
                           </td>

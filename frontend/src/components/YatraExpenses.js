@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import Button from './Button';
 import MoreMenu from './MoreMenu';
+import ConfirmDelete from './ConfirmDelete';
 import { expenseApi, getMediaUrl } from '../utils/api';
 
 // A yatra's expenses: category, payment proof, remark and who recorded each one.
@@ -200,14 +201,12 @@ const YatraExpenses = ({ yatraId, canEdit }) => {
     setModal(null);
   };
 
+  const [toDelete, setToDelete] = useState(null);
+  // Called from the confirmation window (which shows any error)
   const remove = async (exp) => {
-    if (!window.confirm(`Delete the expense "${exp.name}"?`)) return;
-    try {
-      await expenseApi.delete(exp._id);
-      setExpenses(list => list.filter(e => e._id !== exp._id));
-    } catch (err) {
-      alert(err.response?.data?.message || 'Failed to delete expense');
-    }
+    await expenseApi.delete(exp._id);
+    setExpenses(list => list.filter(e => e._id !== exp._id));
+    setToDelete(null);
   };
 
   const columns = canEdit ? 8 : 7;
@@ -238,7 +237,7 @@ const YatraExpenses = ({ yatraId, canEdit }) => {
       {canEdit && (
         <td data-label="" style={{ ...cell, whiteSpace: 'nowrap' }}>
           <Button variant="default" style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem', marginRight: '6px' }} onClick={() => setModal({ expense: exp })}>Edit</Button>
-          <MoreMenu label="More expense actions" items={[{ label: 'Delete expense', danger: true, onClick: () => remove(exp) }]} />
+          <MoreMenu label="More expense actions" items={[{ label: 'Delete expense', danger: true, onClick: () => setToDelete(exp) }]} />
         </td>
       )}
     </tr>
@@ -312,6 +311,11 @@ const YatraExpenses = ({ yatraId, canEdit }) => {
         </div>
       )}
 
+      {toDelete && (
+        <ConfirmDelete title="Delete this expense?" confirmLabel="Delete expense" onConfirm={() => remove(toDelete)} onClose={() => setToDelete(null)}>
+          <p><strong>{toDelete.name}</strong> · {inr(toDelete.amount)} will be removed from the yatra's expenses. This can't be undone.</p>
+        </ConfirmDelete>
+      )}
       {modal && (
         <ExpenseFormModal
           title={modal.expense ? 'Edit Expense' : 'Add New Expense'}
