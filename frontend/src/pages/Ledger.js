@@ -517,6 +517,7 @@ const Ledger = () => {
                     <SortHeader field="category" label="Category" sort={sort} onSort={handleSort} />
                     <th style={th}>Payment</th>
                     <SortHeader field="amount" label="Amount" sort={sort} onSort={handleSort} align="right" />
+                    <th style={th}>Recorded by</th>
                     <th style={{ ...th, textAlign: 'right' }}><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
@@ -549,6 +550,16 @@ const Ledger = () => {
                         </td>
                         <td data-label="Amount" style={{ ...td, textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: isIncome ? 'var(--accent-success)' : 'var(--accent-danger)' }}>
                           {isIncome ? '+' : '−'}{formatINR(t.amount)}
+                        </td>
+                        <td data-label="Recorded by" style={{ ...td, fontSize: '0.9rem' }}>
+                          <div>
+                            <div style={{ whiteSpace: 'nowrap' }}>{t.recordedBy?.firstName ? `${t.recordedBy.firstName} ${t.recordedBy.lastName || ''}`.trim() : '—'}</div>
+                            {t.createdAt && (
+                              <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                                {new Date(t.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td data-label="" style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <button type="button" onClick={() => setHistoryEntry(t)} style={{ ...linkButton, color: 'var(--text-secondary)' }}>History</button>
