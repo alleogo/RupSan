@@ -1,0 +1,193 @@
+import React, { useState, useContext, useMemo, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { AuthContext } from '../context/AuthContext';
+
+// Help & FAQs: open to everyone, signed in or not. Answers are grouped by who they're for;
+// the reader's own group opens first.
+
+const GROUPS = [
+  { id: 'start', label: 'Getting started' },
+  { id: 'participant', label: 'Participants' },
+  { id: 'manager', label: 'Managers' },
+  { id: 'admin', label: 'Centre admins' },
+  { id: 'superadmin', label: 'Super Admin' }
+];
+
+const FAQS = [
+  // --- Getting started ---
+  { g: 'start', q: 'What can I do on this site?', a: <>
+    <p>Join yatras run by your centre, pay for them, and follow everything about the trip in one place: payments, tickets, seat allotment, expenses and reviews.</p>
+    <p>Managers plan and run yatras. Centre admins look after their centre's members and accounts.</p>
+  </> },
+  { g: 'start', q: 'How do I sign up?', a: <ol>
+    <li>Go to <strong>Login</strong> and choose to sign up.</li>
+    <li>Enter your email. A one-time code (OTP) is sent to it.</li>
+    <li>Fill in your name and password, enter the code, choose whether you are a <strong>participant</strong> or a <strong>manager</strong>, and pick your <strong>centre</strong>.</li>
+  </ol> },
+  { g: 'start', q: "I didn't get the sign-up code.", a: <p>Check your spam or promotions folder and make sure the email address is spelled correctly. The code works for 5 minutes; after that, ask for a new one.</p> },
+  { g: 'start', q: 'I forgot my password.', a: <p>Ask your centre's admin for help getting back into your account.</p> },
+  { g: 'start', q: 'How do I find my way around?', a: <>
+    <p>Use the menu on the left. On a phone, tap <strong>☰</strong> at the top to open it.</p>
+    <p>The menu shows only what your role can use. You can shrink it to icons with <strong>Collapse</strong>, and switch between light and dark mode at the bottom of it.</p>
+  </> },
+  { g: 'start', q: 'Someone sent me a Seat Allotment link. Do I need an account?', a: <p>No. A share link opens that yatra's seat sheets view-only, without signing in. If the link stops working, the manager has turned it off or replaced it; ask them for the new one.</p> },
+
+  // --- Participants ---
+  { g: 'participant', q: "Why can't I enrol in a yatra?", a: <>
+    <p>You need to be <strong>verified</strong> by your centre's admin first. On <Link to="/profile">My Profile</Link>:</p>
+    <ol>
+      <li>Add your phone number, choose your centre, and upload a photo of your Aadhaar card.</li>
+      <li>Press <strong>Request verification</strong>.</li>
+    </ol>
+    <p>Your admin checks the details and verifies you. If you later change your centre or Aadhaar photo, you need verifying again.</p>
+  </> },
+  { g: 'participant', q: 'Who can see my Aadhaar card?', a: <p>Only admins, and only through a link that expires shortly after it's opened. It is stored privately and isn't shown to managers or other participants.</p> },
+  { g: 'participant', q: 'How do I enrol in a yatra?', a: <ol>
+    <li>Open the yatra from your <Link to="/">Dashboard</Link>.</li>
+    <li>Press <strong>Enroll in Yatra</strong> and add your payment reference and, if you have one, a screenshot of the payment.</li>
+    <li>Your enrolment shows as <strong>pending</strong> until one of the yatra's managers approves it. They get an email when you enrol.</li>
+  </ol> },
+  { g: 'participant', q: "Why don't I see a yatra my friend can see?", a: <p>Each yatra is shown to the centres its managers choose. If it isn't shared with your centre, it won't appear for you. Check that the right centre is set on your profile.</p> },
+  { g: 'participant', q: 'How much do I still have to pay?', a: <p>Once your enrolment is approved, the yatra page shows <strong>My Payment Summary</strong>: the total amount, what you've paid and what's left. The managers record your payments. If the yatra's fee changes, your total changes with it, unless a manager has set a special amount for you.</p> },
+  { g: 'participant', q: 'Where do I find my train seat?', a: <ol>
+    <li>Open the yatra and choose the <strong>Seat Allotment</strong> tab. It appears once your enrolment is approved.</li>
+    <li>Pick your journey from the <strong>Journey</strong> list, for example <em>12167.LTT-&gt;BSB</em>.</li>
+    <li>Type your name in the search box. <strong>Allotted to</strong> shows whose seat it is; the coach, seat and berth are in the next columns.</li>
+  </ol> },
+  { g: 'participant', q: 'I paid for something during the yatra. How do I get it back?', a: <>
+    <p>Open the <strong>Expense Requests</strong> tab on the yatra and add a request with the amount, a category and, ideally, a photo or PDF of the receipt. Your request then goes through these stages:</p>
+    <ul>
+      <li><strong>Under review</strong>: the managers are looking at it. You can withdraw it at this stage.</li>
+      <li><strong>Sent back</strong>: a manager has a question. Read their comment, then use <strong>Edit &amp; resubmit</strong>.</li>
+      <li><strong>Accepted</strong>: approved, waiting to be paid.</li>
+      <li><strong>Settled</strong>: paid. It now appears in the yatra's expenses with your name on it.</li>
+    </ul>
+  </> },
+  { g: 'participant', q: 'How do I leave a review?', a: <p>After your enrolment is approved, open the yatra's <strong>Reviews</strong> tab, choose a rating and write a few words. You can leave one review per yatra and change it later. Past trips are listed under <Link to="/previous-yatras">Previous Yatras</Link>.</p> },
+  { g: 'participant', q: 'Can I help manage a yatra?', a: <p>Yes. On <Link to="/profile">My Profile</Link>, under <strong>Manager access</strong>, ask for temporary manager access, say why and for how long. Your centre's admins decide. You can end the access yourself at any time.</p> },
+
+  // --- Managers ---
+  { g: 'manager', q: 'My manager account says it is waiting for approval.', a: <p>New manager accounts are approved by the admin of the centre you chose. Until then you can sign in, but you can't create or run yatras.</p> },
+  { g: 'manager', q: 'How do I create a yatra?', a: <p>Go to <Link to="/yatra-management">Yatra Management</Link> and create one with its dates, destination and registration fee. Choose which centres can see it. Only people from those centres will find it and can enrol.</p> },
+  { g: 'manager', q: 'How do I approve enrolments and record payments?', a: <>
+    <p>Pending enrolments are on the yatra's <strong>Requests</strong> tab, with the payment reference and screenshot. Approve or reject each one.</p>
+    <p>Approved people move to the <strong>Registrations Log</strong>, where you record what they've paid. You can also set a different amount for someone, such as a discount.</p>
+    <p>If you change the registration fee, everyone's amount updates, except people you gave a special amount to.</p>
+  </> },
+  { g: 'manager', q: 'Can I share a yatra with another manager or hand it over?', a: <p>Yes. On the yatra page, press <strong>Managers</strong>. You can invite another manager of your centre to <strong>share</strong> the yatra (you both manage it) or <strong>hand it over</strong> (they become the main manager). They have to accept. Your centre's admin can also assign managers.</p> },
+  { g: 'manager', q: 'How do I record the yatra\'s expenses?', a: <>
+    <p>Use the <strong>Expenses</strong> tab. Each expense has a name, amount, category, and optionally a description, a remark and a payment proof (photo or PDF). The app remembers who recorded it and when.</p>
+    <p>Filter by one or more categories, or turn on <strong>Group by category</strong> to see a subtotal for each. The total follows what's shown.</p>
+  </> },
+  { g: 'manager', q: 'How do I handle expense requests from participants?', a: <>
+    <p>The <strong>Expense Requests</strong> tab shows a count of requests waiting for you. For each one:</p>
+    <ul>
+      <li><strong>Send back</strong> with a comment if something is missing or wrong. The participant can fix it and resubmit.</li>
+      <li><strong>Accept</strong> if it's correct. It stays in Expense Requests as Accepted.</li>
+      <li><strong>Mark settled</strong> once it's paid. It then moves into Expenses, recorded under the participant's name.</li>
+    </ul>
+    <p>Use the filters to see requests by status, category or person.</p>
+  </> },
+  { g: 'manager', q: 'How do I add train tickets?', a: <>
+    <p>On the <strong>Tickets</strong> tab, press <strong>+ Add Ticket</strong> and upload the IRCTC e-ticket <strong>PDF</strong>.</p>
+    <p>The app reads the train, PNR, journey, and every passenger's name with their coach, seat and berth. From and To are filled in for you if you leave them empty.</p>
+    <p>Photos or scans of tickets can be stored but not read. Type their details in with <strong>⋯ › Ticket details</strong>.</p>
+  </> },
+  { g: 'manager', q: "A ticket couldn't be read, or was read wrongly.", a: <p>Tickets that aren't on a seat sheet yet are listed at the top of <strong>Seat Allotment</strong>. There, <strong>Read PDF</strong> tries again and <strong>Enter details</strong> lets you type the train and passengers in. To correct a ticket that is already on a sheet, use <strong>⋯ › Ticket details</strong> on the Tickets tab. Who you allotted seats to is kept when you fix a ticket.</p> },
+  { g: 'manager', q: 'How does Seat Allotment work?', a: <>
+    <p>Every train journey gets its own sheet, chosen from the <strong>Journey</strong> list. Each sheet shows the train's details. The <strong>Name on ticket</strong>, <strong>Coach / Seat / Berth</strong>, <strong>Train No.</strong> and <strong>PNR</strong> columns come from the tickets.</p>
+    <p>You fill in <strong>Allotted to</strong>, which works like a spreadsheet:</p>
+    <ul>
+      <li>Click a cell. Shift-click or drag to pick a range, Ctrl/⌘-click to pick more, or use the tick boxes (handy on phones).</li>
+      <li>Start typing, or use <strong>Fill</strong>, to put the same name in every selected cell. Names of approved participants are suggested.</li>
+      <li>Paste a list (one name per line, e.g. copied from Excel) to fill down. <strong>Delete</strong> clears; Ctrl/⌘+Z undoes.</li>
+    </ul>
+    <p>Changes save straight away. A name given more than one seat is flagged ⚑.</p>
+  </> },
+  { g: 'manager', q: 'Who can see and edit the seat sheet?', a: <p>Participants approved for the yatra can view it. Press <strong>🔗 Share</strong> to make a view-only link for anyone, or to let chosen participants or managers of your centre fill in Allotted to. You can replace the link or turn it off at any time.</p> },
+  { g: 'manager', q: 'Where is the Delete button?', a: <p>Deleting is tucked into the <strong>⋯</strong> menu so it isn't pressed by accident. To confirm, type the word <strong>Delete</strong>. Only the yatra's main manager or the centre's admin can delete a whole yatra, and deleting can't be undone.</p> },
+
+  // --- Centre admins ---
+  { g: 'admin', q: 'Where do I approve people?', a: <p>Your <Link to="/">Dashboard</Link> lists <strong>Pending Participant Verifications</strong> (check their details and Aadhaar card, then verify), <strong>Pending Manager Approvals</strong>, and <strong>Manager Access Requests</strong> from participants who want temporary manager access. You can end temporary access early if needed.</p> },
+  { g: 'admin', q: 'How do I manage my centre\'s members?', a: <p>The <Link to="/users">Users</Link> page lists your centre's members. If someone's details need changing beyond what they can do on their own profile, ask the Super Admin.</p> },
+  { g: 'admin', q: 'How does the Ledger work?', a: <>
+    <p>The <Link to="/ledger">Ledger</Link> is your centre's account book. Add income and expense entries with a category and payment proof, filter them, see monthly and category summaries, and download a CSV.</p>
+    <p>Each entry shows who recorded it and when. Every change is kept in the entry's history, and deleted entries can be restored.</p>
+  </> },
+  { g: 'admin', q: 'Can someone else help keep the accounts?', a: <p>Yes. In the Ledger's <strong>Sharing</strong> tab, give a participant or manager of your centre <strong>Viewer</strong> (view only) or <strong>Editor</strong> (can add entries and change their own) access, with an end date if you want. You can remove it at any time.</p> },
+  { g: 'admin', q: 'Can I run yatras too?', a: <p>Yes. Centre admins can create yatras, and can manage, assign managers to and delete any yatra of their centre.</p> },
+
+  // --- Super Admin ---
+  { g: 'superadmin', q: 'How do I add a centre?', a: <p>On <Link to="/centres">Centres</Link>, create the centre and choose its admin (plus co-admins if needed). New members pick their centre when they sign up.</p> },
+  { g: 'superadmin', q: 'What else can the Super Admin do?', a: <ul>
+    <li><Link to="/all-yatras">Yatras</Link>: see every yatra across all centres.</li>
+    <li><Link to="/users">Users</Link>: see everyone and edit any of their details, including role, centre and verification.</li>
+    <li><Link to="/ledger">Ledger</Link>: look at any centre's accounts, and assign old entries from before centre accounts to the right centre.</li>
+  </ul> }
+];
+
+const groupForRole = (role) => ({ Participant: 'participant', Manager: 'manager', Admin: 'admin', SuperAdmin: 'superadmin' }[role] || 'start');
+
+// Plain text of an answer, for search
+const textOf = (node) => {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join(' ');
+  return textOf(node.props?.children);
+};
+
+const Help = () => {
+  const { user } = useContext(AuthContext);
+  const mine = user ? groupForRole(user.role) : 'start';
+  const [group, setGroup] = useState(mine);
+  const picked = useRef(false);
+  // The account can load after the page opens: follow it until the reader picks a group
+  useEffect(() => { if (!picked.current) setGroup(mine); }, [mine]);
+  const [query, setQuery] = useState('');
+
+  const searchable = useMemo(() => FAQS.map(f => ({ ...f, text: `${f.q} ${textOf(f.a)}`.toLowerCase() })), []);
+  const q = query.trim().toLowerCase();
+  const shown = q ? searchable.filter(f => q.split(/\s+/).every(w => f.text.includes(w))) : searchable.filter(f => f.g === group);
+  const labelOf = (id) => GROUPS.find(x => x.id === id).label;
+
+  return (
+    <div className="animate-fade-in help-page" style={{ padding: '24px 20px', maxWidth: '860px', margin: '0 auto' }}>
+      <h1 style={{ fontSize: '2rem', marginBottom: '6px' }}>Help &amp; FAQs</h1>
+      <p style={{ marginBottom: '20px' }}>Answers to common questions, by who they're for. {user ? <>You're seeing <strong>{labelOf(mine)}</strong> first.</> : <>Not signed in yet? Start with <strong>Getting started</strong>.</>}</p>
+
+      <input type="search" className="input-field" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search help, e.g. “enrol”, “seat”, “refund”" aria-label="Search help" style={{ marginBottom: '14px' }} />
+
+      {!q && (
+        <div role="tablist" aria-label="Who the answers are for" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
+          {GROUPS.map(gr => (
+            <button key={gr.id} type="button" role="tab" aria-selected={group === gr.id} onClick={() => { picked.current = true; setGroup(gr.id); }} className={`help-tab${group === gr.id ? ' active' : ''}`}>
+              {gr.label}{gr.id === mine && user ? ' · you' : ''}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {q && <p style={{ fontSize: '0.9rem', marginBottom: '12px' }}>{shown.length} answer{shown.length === 1 ? '' : 's'} for “{query.trim()}”</p>}
+
+      <div style={{ display: 'grid', gap: '10px' }}>
+        {shown.map(f => (
+          <details key={f.q} className="help-item" open={Boolean(q) && shown.length <= 3}>
+            <summary>
+              <span>{f.q}</span>
+              {q && <span className="help-tag">{labelOf(f.g)}</span>}
+            </summary>
+            <div className="help-answer">{f.a}</div>
+          </details>
+        ))}
+      </div>
+      {q && !shown.length && <p>Nothing matches. Try a shorter word, or browse by group after clearing the search.</p>}
+
+      <div className="help-item" style={{ marginTop: '28px', padding: '16px 18px' }}>
+        <h2 style={{ fontSize: '1.1rem', marginBottom: '6px' }}>Still stuck?</h2>
+        <p>Ask your centre's admin; for a specific yatra, ask its managers (shown on the yatra page). Problems with the site itself can go to the Super Admin.</p>
+      </div>
+    </div>
+  );
+};
+
+export default Help;

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import {
   FiHome, FiMap, FiClock, FiBookOpen, FiCompass, FiMapPin, FiUsers, FiUser,
-  FiLogOut, FiSun, FiMoon, FiChevronsLeft, FiChevronsRight, FiX
+  FiLogOut, FiSun, FiMoon, FiChevronsLeft, FiChevronsRight, FiX, FiHelpCircle
 } from 'react-icons/fi';
 import { AuthContext } from '../context/AuthContext';
 import { getImageUrl } from '../utils/api';
@@ -63,7 +63,8 @@ const Sidebar = ({ open, onClose }) => {
     user.accountLevel && { to: '/ledger', label: 'Ledger', icon: FiBookOpen },
     user.role === 'SuperAdmin' && { to: '/all-yatras', label: 'Yatras', icon: FiCompass },
     user.role === 'SuperAdmin' && { to: '/centres', label: 'Centres', icon: FiMapPin },
-    (user.role === 'Admin' || user.role === 'SuperAdmin') && { to: '/users', label: 'Users', icon: FiUsers }
+    (user.role === 'Admin' || user.role === 'SuperAdmin') && { to: '/users', label: 'Users', icon: FiUsers },
+    { to: '/help', label: 'Help & FAQs', icon: FiHelpCircle }
   ].filter(Boolean);
 
   const toggleTheme = () => {

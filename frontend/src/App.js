@@ -14,6 +14,7 @@ import Users from './pages/Users';
 import Centres from './pages/Centres';
 import AllYatras from './pages/AllYatras';
 import PublicTicketSheet from './pages/PublicTicketSheet';
+import Help from './pages/Help';
 import { AuthProvider, AuthContext } from './context/AuthContext';
 import BackgroundDesign from './components/BackgroundDesign';
 import './index.css';
@@ -48,6 +49,7 @@ const AppContent = () => {
           <Route path="/centres" element={<Centres />} />
           <Route path="/all-yatras" element={<AllYatras />} />
           <Route path="/sheet/:token" element={<PublicTicketSheet />} />
+          <Route path="/help" element={<Help />} />
         </Routes>
       </main>
       </div>

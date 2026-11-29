@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { FiUser, FiMenu, FiX, FiArrowLeft, FiSun, FiMoon } from 'react-icons/fi';
+import { FiUser, FiMenu, FiX, FiArrowLeft, FiSun, FiMoon, FiHelpCircle } from 'react-icons/fi';
 import { AuthContext } from '../context/AuthContext';
 import { getImageUrl } from '../utils/api';
 import { getTheme, setTheme } from '../utils/theme';
@@ -133,6 +133,9 @@ const Navbar = ({ onOpenMenu }) => {
         <button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}>
           {theme === 'light' ? <FiMoon aria-hidden="true" /> : <FiSun aria-hidden="true" />} {theme === 'light' ? 'Dark' : 'Light'}
         </button>
+        <Link to="/help" style={{ color: isActive('/help'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', transition: 'var(--transition-fast)' }}>
+          <FiHelpCircle /> Help
+        </Link>
         <Link to="/login" style={{ color: isActive('/login'), textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500', transition: 'var(--transition-fast)' }}>
           <FiUser /> Login
         </Link>
