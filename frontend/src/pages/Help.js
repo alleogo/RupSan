@@ -2,15 +2,16 @@ import React, { useState, useContext, useMemo, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 
-// Help & FAQs: open to everyone, signed in or not. Each reader sees only the answers for their role,
-// plus "Getting started"; signed-out visitors see only "Getting started".
+// Help & FAQs: open to everyone, signed in or not. Each reader sees the answers for what they can do
+// (see groupsFor); their own role's answers come first. Signed-out visitors see only "Getting started".
 
 const GROUPS = [
   { id: 'start', label: 'Getting started' },
   { id: 'participant', label: 'Participants' },
   { id: 'manager', label: 'Managers' },
   { id: 'admin', label: 'Centre admins' },
-  { id: 'superadmin', label: 'Super Admin' }
+  { id: 'superadmin', label: 'Super Admin' },
+  { id: 'ledger', label: 'Ledger' }
 ];
 
 const FAQS = [
@@ -115,10 +116,16 @@ const FAQS = [
   // --- Centre admins ---
   { g: 'admin', q: 'Where do I approve people?', a: <p>Your <Link to="/">Dashboard</Link> lists <strong>Pending Participant Verifications</strong> (check their details and Aadhaar card, then verify), <strong>Pending Manager Approvals</strong>, and <strong>Manager Access Requests</strong> from participants who want temporary manager access. You can end temporary access early if needed.</p> },
   { g: 'admin', q: 'How do I manage my centre\'s members?', a: <p>The <Link to="/users">Users</Link> page lists your centre's members. If someone's details need changing beyond what they can do on their own profile, ask the Super Admin.</p> },
-  { g: 'admin', q: 'How does the Ledger work?', a: <>
-    <p>The <Link to="/ledger">Ledger</Link> is your centre's account book. Add income and expense entries with a category and payment proof, filter them, see monthly and category summaries, and download a CSV.</p>
-    <p>Each entry shows who recorded it and when. Every change is kept in the entry's history, and deleted entries can be restored.</p>
+  { g: 'ledger', q: 'How does the Ledger work?', a: <>
+    <p>The <Link to="/ledger">Ledger</Link> is your centre's account book: income and expense entries, each with a category and, if added, a payment proof. Filter them, see monthly and category summaries, and download a CSV.</p>
+    <p>Each entry shows who recorded it and when, and every change is kept in the entry's history.</p>
   </> },
+  { g: 'ledger', q: 'What can I do with Viewer or Editor access?', a: <ul>
+    <li><strong>Viewer</strong>: see the entries and summaries, and download them.</li>
+    <li><strong>Editor</strong>: also add entries, and change or delete the ones you added.</li>
+    <li>Access can have an end date; after it the Ledger disappears from your menu. Ask your centre's admin if you need more time or more access.</li>
+  </ul> },
+  { g: 'admin', q: 'Can a deleted Ledger entry be brought back?', a: <p>Yes. Admins can see deleted entries in the Ledger and restore them. Editors can delete only the entries they added, so nothing is lost for good.</p> },
   { g: 'admin', q: 'Can someone else help keep the accounts?', a: <p>Yes. In the Ledger's <strong>Sharing</strong> tab, give a participant or manager of your centre <strong>Viewer</strong> (view only) or <strong>Editor</strong> (can add entries and change their own) access, with an end date if you want. You can remove it at any time.</p> },
   { g: 'admin', q: 'Can I run yatras too?', a: <p>Yes. Centre admins can create yatras, and can manage, assign managers to and delete any yatra of their centre.</p> },
 
@@ -133,6 +140,21 @@ const FAQS = [
 
 const groupForRole = (role) => ({ Participant: 'participant', Manager: 'manager', Admin: 'admin', SuperAdmin: 'superadmin' }[role] || 'start');
 
+// Which groups a reader sees, their own first. Roles overlap: managers can also enrol in yatras,
+// admins run yatras, and the Super Admin answers questions from everyone. Anyone given Ledger access
+// gets the Ledger answers.
+const groupsFor = (user) => {
+  if (!user) return ['start'];
+  const own = {
+    Participant: ['participant'],
+    Manager: ['manager', 'participant'],
+    Admin: ['admin', 'ledger', 'manager'],
+    SuperAdmin: ['superadmin', 'admin', 'ledger', 'manager', 'participant']
+  }[user.role] || [];
+  const ledger = user.accountLevel && !own.includes('ledger') ? ['ledger'] : [];
+  return [...own, ...ledger, 'start'];
+};
+
 // Plain text of an answer, for search
 const textOf = (node) => {
   if (node == null || typeof node === 'boolean') return '';
@@ -144,7 +166,8 @@ const textOf = (node) => {
 const Help = () => {
   const { user } = useContext(AuthContext);
   const mine = user ? groupForRole(user.role) : 'start';
-  const allowed = useMemo(() => [...new Set(['start', mine])], [mine]);
+  const groupKey = groupsFor(user).join(',');
+  const allowed = useMemo(() => groupKey.split(','), [groupKey]);
   const [group, setGroup] = useState(mine);
   const picked = useRef(false);
   // The account can load after the page opens: follow it until the reader picks a group
@@ -152,7 +175,7 @@ const Help = () => {
   const [query, setQuery] = useState('');
 
   const searchable = useMemo(() => FAQS.filter(f => allowed.includes(f.g)).map(f => ({ ...f, text: `${f.q} ${textOf(f.a)}`.toLowerCase() })), [allowed]);
-  const current = allowed.includes(group) ? group : allowed[allowed.length - 1];
+  const current = allowed.includes(group) ? group : allowed[0];
   const q = query.trim().toLowerCase();
   const shown = q ? searchable.filter(f => q.split(/\s+/).every(w => f.text.includes(w))) : searchable.filter(f => f.g === current);
   const labelOf = (id) => GROUPS.find(x => x.id === id).label;
@@ -166,7 +189,7 @@ const Help = () => {
 
       {!q && allowed.length > 1 && (
         <div role="tablist" aria-label="Who the answers are for" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
-          {GROUPS.filter(gr => allowed.includes(gr.id)).map(gr => (
+          {allowed.map(id => GROUPS.find(gr => gr.id === id)).map(gr => (
             <button key={gr.id} type="button" role="tab" aria-selected={current === gr.id} onClick={() => { picked.current = true; setGroup(gr.id); }} className={`help-tab${current === gr.id ? ' active' : ''}`}>
               {gr.label}
             </button>
