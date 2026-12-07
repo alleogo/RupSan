@@ -6,6 +6,8 @@ import Button from '../components/Button';
 import { AuthContext } from '../context/AuthContext';
 import api, { centreApi } from '../utils/api';
 
+
+const MIN_PASSWORD = 8;
 const Register = () => {
   const navigate = useNavigate();
   const { register } = useContext(AuthContext);
@@ -39,6 +41,10 @@ const Register = () => {
     setError('');
     setSuccessMsg('');
 
+    if (formData.password.length < MIN_PASSWORD) {
+      setError(`Use at least ${MIN_PASSWORD} characters for your password.`);
+      return;
+    }
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match');
       return;
@@ -88,7 +94,7 @@ const Register = () => {
             </div>
             
             <Input label="Email Address" type="email" name="email" value={formData.email} onChange={handleChange} placeholder="you@example.com" required />
-            <Input label="Password" type="password" name="password" value={formData.password} onChange={handleChange} placeholder="••••••••" required />
+            <Input label={`Password (at least ${MIN_PASSWORD} characters)`} type="password" name="password" value={formData.password} onChange={handleChange} placeholder="••••••••" required />
             <Input label="Re-enter Password" type="password" name="confirmPassword" value={formData.confirmPassword} onChange={handleChange} placeholder="••••••••" required />
             
             <div style={{ marginBottom: '16px' }}>

@@ -23,7 +23,7 @@ const FAQS = [
   { g: 'start', q: 'How do I sign up?', a: <ol>
     <li>Go to <strong>Login</strong> and choose to sign up.</li>
     <li>Enter your email. A one-time code (OTP) is sent to it.</li>
-    <li>Fill in your name and password, enter the code, choose whether you are a <strong>participant</strong> or a <strong>manager</strong>, and pick your <strong>centre</strong>.</li>
+    <li>Fill in your name and a password of at least 8 characters, enter the code, choose whether you are a <strong>participant</strong> or a <strong>manager</strong>, and pick your <strong>centre</strong>.</li>
   </ol> },
   { g: 'start', q: "I didn't get the sign-up code.", a: <p>Check your spam or promotions folder and make sure the email address is spelled correctly. The code works for 5 minutes; after that, ask for a new one.</p> },
   { g: 'start', q: 'I forgot my password.', a: <ol>

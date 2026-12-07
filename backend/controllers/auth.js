@@ -165,6 +165,11 @@ exports.register = async (req, res) => {
             return res.status(400).json({ success: false, message: "Choose your centre" });
         }
 
+        if (typeof password !== "string" || password.length < MIN_PASSWORD) {
+            return res.status(400).json({ success: false, message: `Use at least ${MIN_PASSWORD} characters for your password` });
+        }
+        if (password.length > 128) return res.status(400).json({ success: false, message: "The password is too long" });
+
         const existingUser = await User.findOne({ email });
         if (existingUser) {
             return res.status(400).json({ success: false, message: "User already exists" });
