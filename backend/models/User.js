@@ -17,7 +17,12 @@ const userSchema = new mongoose.Schema({
         type: String,
         required: true,
         unique: true,
+        trim: true,
+        lowercase: true
     },
+    // Wrong passwords in a row, and when a lock after too many ends
+    failedLogins: { type: Number, default: 0 },
+    lockedUntil: { type: Date, default: null },
     // When the password was last changed; sign-ins from before then stop working
     passwordChangedAt: {
         type: Date,

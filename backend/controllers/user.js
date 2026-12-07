@@ -10,28 +10,47 @@ const { escapeHtml, escapeRegex, getSiteUrl, notifyCentreAdmins } = require("../
 const { uploadPrivateImage, signedImageUrl, deletePrivateImage } = require("../utils/privateFiles");
 
 const { PUBLIC_USER_FIELDS } = require("../utils/userFields");
+const { normEmail, issueCode, checkCode } = require("../utils/emailCode");
 const AADHAR_MAX_BYTES = 4 * 1024 * 1024;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_PATTERN = /^\+?[0-9][0-9 ()-]{6,18}[0-9]$/;
 
 const loadPublicUser = (id) => User.findById(id).select(PUBLIC_USER_FIELDS).populate("centreId", "name");
 
 // Update Profile (participants may also change their centre, which means verifying again)
 exports.updateProfile = async (req, res) => {
     try {
-        const { firstName, lastName, email, phoneNumber, centreId } = req.body;
+        const body = req.body || {};
+        const { centreId } = body;
+        const bad = (message) => res.status(400).json({ success: false, message });
 
-        if (email) {
-            const existingUser = await User.findOne({ email, _id: { $ne: req.user.id } });
-            if (existingUser) {
-                return res.status(400).json({ success: false, message: "Email is already in use by another account" });
+        const current = await User.findById(req.user.id).select("email role status centreId verificationStatus tempManagerFrom tempManagerUntil tempManagerRequest");
+        if (!current) return res.status(404).json({ success: false, message: "User not found" });
+        const updates = {};
+        for (const [field, label] of [["firstName", "first name"], ["lastName", "last name"]]) {
+            if (body[field] === undefined) continue;
+            const value = typeof body[field] === "string" ? body[field].replace(/\s+/g, " ").trim() : "";
+            if (!value) return bad(`Enter your ${label}`);
+            if (value.length > 50) return bad(`Your ${label} can be up to 50 characters`);
+            updates[field] = value;
+        }
+        if (body.phoneNumber !== undefined) {
+            const phone = typeof body.phoneNumber === "string" ? body.phoneNumber.trim() : "";
+            if (phone && !PHONE_PATTERN.test(phone)) return bad("Enter a valid phone number");
+            updates.phoneNumber = phone || null;
+        }
+        // A new email has to be confirmed with a code sent to it (see sendEmailCode)
+        if (body.email !== undefined) {
+            const email = normEmail(body.email);
+            if (!EMAIL_PATTERN.test(email)) return bad("Enter a valid email");
+            if (email !== current.email) {
+                if (await User.exists({ email, _id: { $ne: current._id } })) return bad("Email is already in use by another account");
+                if (!body.emailCode) return res.status(400).json({ success: false, needsEmailCode: true, message: "Confirm your new email with the code we send to it" });
+                const problem = await checkCode(email, `email`, body.emailCode);
+                if (problem) return bad(problem);
+                updates.email = email;
             }
         }
-
-        const current = await User.findById(req.user.id).select("role status centreId verificationStatus tempManagerFrom tempManagerUntil tempManagerRequest");
-        const updates = {};
-        if (firstName !== undefined) updates.firstName = firstName;
-        if (lastName !== undefined) updates.lastName = lastName;
-        if (email !== undefined) updates.email = email;
-        if (phoneNumber !== undefined) updates.phoneNumber = phoneNumber;
 
         let managerNeedsApproval = false;
         if (centreId !== undefined && String(centreId || "") !== String(current.centreId || "")) {
@@ -85,6 +104,31 @@ exports.updateProfile = async (req, res) => {
         return res.status(200).json({ success: true, message, user });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// POST /user/email-code { email } — send a code to confirm a new email address
+exports.sendEmailCode = async (req, res) => {
+    try {
+        const email = normEmail(req.body && req.body.email);
+        if (!EMAIL_PATTERN.test(email)) return res.status(400).json({ success: false, message: "Enter a valid email" });
+        const me = await User.findById(req.user.id).select("firstName email");
+        if (!me) return res.status(404).json({ success: false, message: "User not found" });
+        if (email === me.email) return res.status(400).json({ success: false, message: "That's already your email" });
+        if (await User.exists({ email })) return res.status(400).json({ success: false, message: "Email is already in use by another account" });
+        // Only someone who can read that inbox gets the code
+        const otp = await issueCode(email, "email");
+        if (!otp) return res.status(429).json({ success: false, message: "A code was sent less than a minute ago. Check that inbox, or try again shortly." });
+        await mailSender(
+            email,
+            "Confirm your new email",
+            `<p>Dear ${escapeHtml(me.firstName)},</p>
+             <p>Your code to change your account's email to this address is: <b style="font-size:1.3em;letter-spacing:2px">${otp}</b></p>
+             <p>It works for 5 minutes. If you didn't ask for this, ignore this email.</p>`
+        );
+        return res.status(200).json({ success: true, message: `We sent a code to ${email}. Enter it to confirm the change.` });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: "Could not send the code. Please try again." });
     }
 };
 
@@ -196,6 +240,7 @@ exports.verifyUser = async (req, res) => {
         const { action } = req.body; // 'Verify' or 'Reject'
         if (!["Verify", "Reject"].includes(action)) return res.status(400).json({ success: false, message: "Action must be 'Verify' or 'Reject'" });
 
+        if (!mongoose.Types.ObjectId.isValid(userId)) return res.status(404).json({ success: false, message: "This person is not a member of your centre" });
         const user = await User.findById(userId).select("role centreId");
         if (!user || String(user.centreId) !== req.user.centreId) return res.status(404).json({ success: false, message: "This person is not a member of your centre" });
         if (user.role !== "Participant") return res.status(400).json({ success: false, message: "Only participants are verified" });
@@ -222,7 +267,7 @@ exports.changeUserRole = async (req, res) => {
             return res.status(400).json({ success: false, message: "You can't change your own role" });
         }
 
-        const user = await User.findById(userId).select("-password");
+        const user = await User.findById(userId).select(PUBLIC_USER_FIELDS);
         if (!user || String(user.centreId) !== req.user.centreId) {
             return res.status(404).json({ success: false, message: "This person is not a member of your centre" });
         }
@@ -318,14 +363,13 @@ exports.changeUserRole = async (req, res) => {
 const ROLES_SET_BY_SUPER_ADMIN = ["Participant", "Manager", "Admin"];
 const MANAGER_STATUSES = ["Pending", "Approved", "Rejected"];
 const VERIFICATION_STATUSES = ["Unverified", "Pending", "Verified"];
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 exports.adminUpdateUser = async (req, res) => {
     try {
         const { makeAdmin } = require("./centre");
         const bad = (message) => res.status(400).json({ success: false, message });
         if (!mongoose.Types.ObjectId.isValid(req.params.userId)) return res.status(404).json({ success: false, message: "User not found" });
-        const user = await User.findById(req.params.userId).select("-password");
+        const user = await User.findById(req.params.userId).select(PUBLIC_USER_FIELDS);
         if (!user) return res.status(404).json({ success: false, message: "User not found" });
         await syncTemporaryRole(user);
 
@@ -342,7 +386,7 @@ exports.adminUpdateUser = async (req, res) => {
             if (value !== user[field]) { set[field] = value; changed.push(label); }
         }
         if (body.email !== undefined) {
-            const value = text(body.email, 100);
+            const value = normEmail(body.email);
             if (!EMAIL_PATTERN.test(value)) return bad("Enter a valid email");
             if (value.toLowerCase() !== String(user.email).toLowerCase()) {
                 const taken = await User.exists({ _id: { $ne: user._id }, email: new RegExp(`^${escapeRegex(value)}$`, "i") });

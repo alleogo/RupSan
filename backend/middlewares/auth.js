@@ -35,7 +35,7 @@ exports.auth = async (req, res, next) => {
 
     let decode;
     try {
-        decode = jwt.verify(token, process.env.JWT_SECRET || "fallback_secret");
+        decode = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
     } catch (error) {
         return res.status(401).json({ success: false, message: "Invalid token" });
     }

@@ -43,4 +43,7 @@ const yatraRegistrationSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+// One enrolment per person per yatra (two quick clicks can't make two)
+yatraRegistrationSchema.index({ user: 1, yatra: 1 }, { unique: true });
+
 module.exports = mongoose.model("YatraRegistration", yatraRegistrationSchema);

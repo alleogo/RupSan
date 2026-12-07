@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const cloudinary = require("cloudinary").v2;
 const Ticket = require("../models/Ticket");
-const { loadManageableYatra, loadVisibleYatra } = require("../utils/yatraAccess");
+const { loadManageableYatra } = require("../utils/yatraAccess");
 const uploadImageToCloudinary = require("../utils/cloudinaryUploader");
 const { readTicket, readTicketFile, toDate } = require("../utils/ticketReader");
 
@@ -74,8 +74,10 @@ exports.addTicket = async (req, res) => {
 
 exports.getYatraTickets = async (req, res) => {
     try {
+        // Tickets carry passengers' names, ages and PNRs: only the yatra's managers see them.
+        // (Participants see their seats on the Seat Allotment sheet.)
         const { yatraId } = req.params;
-        if (!(await loadVisibleYatra(req, res, yatraId))) return;
+        if (!(await loadManageableYatra(req, res, yatraId))) return;
         const tickets = await Ticket.find({ yatra: yatraId });
         return res.status(200).json({ success: true, tickets });
     } catch (error) {

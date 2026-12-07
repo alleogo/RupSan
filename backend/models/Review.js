@@ -20,8 +20,12 @@ const reviewSchema = new mongoose.Schema({
     comment: {
         type: String,
         trim: true,
+        maxlength: 2000,
         default: ""
     }
 }, { timestamps: true });
+
+// One review per person per yatra
+reviewSchema.index({ user: 1, yatra: 1 }, { unique: true });
 
 module.exports = mongoose.model("Review", reviewSchema);

@@ -447,6 +447,7 @@ exports.bulkDeleteTransactions = async (req, res) => {
         if (!ids.length) {
             return res.status(400).json({ success: false, message: "No entries selected" });
         }
+        if (ids.length > 500) return res.status(400).json({ success: false, message: "Delete up to 500 entries at a time" });
 
         const filter = { _id: { $in: ids }, centre: req.account.centreId, deletedAt: null };
         if (!req.account.canEditAll) filter.recordedBy = req.user.id;

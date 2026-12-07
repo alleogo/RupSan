@@ -1,9 +1,10 @@
 const express = require("express");
 const router = express.Router();
-const { updateProfile, uploadAadharCard, getAadharCard, requestVerification, getUnverifiedUsers, verifyUser, getAllUsers, changeUserRole, adminUpdateUser } = require("../controllers/user");
+const { updateProfile, uploadAadharCard, getAadharCard, requestVerification, getUnverifiedUsers, verifyUser, getAllUsers, changeUserRole, adminUpdateUser, sendEmailCode } = require("../controllers/user");
 const { auth, isAdmin, isAdminOrSuperAdmin, isSuperAdmin } = require("../middlewares/auth");
 
 router.put("/profile", auth, updateProfile);
+router.post("/email-code", auth, sendEmailCode);
 router.post("/request-verification", auth, requestVerification);
 router.get("/unverified", auth, isAdmin, getUnverifiedUsers);
 router.get("/all", auth, isAdminOrSuperAdmin, getAllUsers);

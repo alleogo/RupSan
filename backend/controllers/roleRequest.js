@@ -4,6 +4,7 @@ const mailSender = require("../utils/mailSender");
 const { escapeHtml, getSiteUrl, notifyCentreAdmins } = require("../utils/notify");
 const { isDay, dayStart, dayEnd, syncTemporaryRole, clearTemporaryAccess } = require("../utils/tempManager");
 const { invalidateRoleCache } = require("../middlewares/auth");
+const { PUBLIC_USER_FIELDS } = require("../utils/userFields");
 
 // Role Request Controller - Participants request temporary manager access; admins review it
 
@@ -73,7 +74,7 @@ exports.createRequest = async (req, res) => {
 // Current user: their requests (newest first) and current access
 exports.getMyRequests = async (req, res) => {
     try {
-        const user = await User.findById(req.user.id).select("-password");
+        const user = await User.findById(req.user.id).select(PUBLIC_USER_FIELDS);
         if (!user) return res.status(404).json({ success: false, message: "User not found" });
         await syncTemporaryRole(user);
 
@@ -110,7 +111,7 @@ exports.cancelRequest = async (req, res) => {
 // Temporary manager: give up access early
 exports.endMyAccess = async (req, res) => {
     try {
-        const user = await User.findById(req.user.id).select("-password");
+        const user = await User.findById(req.user.id).select(PUBLIC_USER_FIELDS);
         if (!user || !user.tempManagerFrom) {
             return res.status(400).json({ success: false, message: "You don't have temporary manager access" });
         }
@@ -159,7 +160,7 @@ exports.reviewRequest = async (req, res) => {
         if (!request) return res.status(404).json({ success: false, message: "Request not found" });
         if (request.status !== "Pending") return res.status(400).json({ success: false, message: `This request is already ${request.status.toLowerCase()}` });
 
-        const user = await User.findById(request.user).select("-password");
+        const user = await User.findById(request.user).select(PUBLIC_USER_FIELDS);
         if (!user || String(user.centreId) !== req.user.centreId) {
             return res.status(404).json({ success: false, message: "Request not found in your centre" });
         }
@@ -224,7 +225,7 @@ exports.revokeAccess = async (req, res) => {
         if (!request) return res.status(404).json({ success: false, message: "Request not found" });
         if (request.status !== "Approved") return res.status(400).json({ success: false, message: "Only approved access can be revoked" });
 
-        const user = await User.findById(request.user).select("-password");
+        const user = await User.findById(request.user).select(PUBLIC_USER_FIELDS);
         if (!user || String(user.centreId) !== req.user.centreId) {
             return res.status(404).json({ success: false, message: "Request not found in your centre" });
         }

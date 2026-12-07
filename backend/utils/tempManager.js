@@ -51,7 +51,7 @@ const signToken = (user) => {
     // Tokens for users with temporary access are re-checked against the database on every request,
     // so expiry and revocation apply immediately rather than when the token runs out
     if (user.tempManagerFrom) payload.tempManager = true;
-    return jwt.sign(payload, process.env.JWT_SECRET || "fallback_secret", { expiresIn: "24h" });
+    return jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "24h", algorithm: "HS256" });
 };
 
 // Daily sweep so stored roles stay correct even for users who aren't signed in

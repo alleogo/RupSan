@@ -1,7 +1,5 @@
 const User = require("../models/User");
-const OTP = require("../models/OTP");
 const bcrypt = require("bcrypt");
-const otpGenerator = require("otp-generator");
 const mailSender = require("../utils/mailSender");
 const { escapeHtml, getSiteUrl, notifyCentreAdmins } = require("../utils/notify");
 const mongoose = require("mongoose");
@@ -10,6 +8,7 @@ const Centre = require("../models/Centre");
 const { PUBLIC_USER_FIELDS: SELF_FIELDS } = require("../utils/userFields");
 const { syncTemporaryRole, signToken } = require("../utils/tempManager");
 const { getAccountPermissions } = require("../utils/accountAccess");
+const { EMAIL_PATTERN, normEmail, issueCode, checkCode } = require("../utils/emailCode");
 
 // The user as sent to the browser, with their access level to their centre's account
 const withAccountLevel = async (user) => {
@@ -24,37 +23,20 @@ require("dotenv").config();
 // Send OTP
 exports.sendOTP = async (req, res) => {
     try {
-        const { email } = req.body;
-        console.log(`[sendOTP] Received request for email: ${email}`);
-
+        const email = normEmail(req.body && req.body.email);
         if (!email) {
             return res.status(400).json({ success: false, message: "Email is required" });
         }
+        if (!EMAIL_PATTERN.test(email)) return res.status(400).json({ success: false, message: "Enter a valid email" });
 
         const checkUserPresent = await User.findOne({ email });
         if (checkUserPresent) {
             return res.status(401).json({ success: false, message: "User is already registered" });
         }
 
-        var otp = otpGenerator.generate(6, {
-            upperCaseAlphabets: false,
-            lowerCaseAlphabets: false,
-            specialChars: false,
-        });
-
-        // Ensure unique OTP
-        let result = await OTP.findOne({ otp: otp });
-        while (result) {
-            otp = otpGenerator.generate(6, {
-                upperCaseAlphabets: false,
-                lowerCaseAlphabets: false,
-                specialChars: false,
-            });
-            result = await OTP.findOne({ otp: otp });
-        }
-
-        const otpPayload = { email, otp };
-        await OTP.create(otpPayload);
+        // One code a minute per email, so the form can't be used to flood someone's inbox
+        const otp = await issueCode(email, "signup");
+        if (!otp) return res.status(429).json({ success: false, message: "A code was sent less than a minute ago. Check your inbox, or try again shortly." });
 
         await mailSender(
             email,
@@ -72,27 +54,23 @@ exports.sendOTP = async (req, res) => {
 };
 
 // --- Forgot password ---
-const RESET_TRIES = 5;
 const MIN_PASSWORD = 8;
-const sixDigits = () => String(require("crypto").randomInt(0, 1000000)).padStart(6, "0");
+const MAX_FAILED_LOGINS = 10;
+const LOCK_MINUTES = 15;
 
 // POST /auth/forgot-password { email } — emails a 6-digit reset code.
 // The answer is the same whether or not the email has an account, so it can't be used to find accounts.
 exports.forgotPassword = async (req, res) => {
     try {
-        const email = String((req.body && req.body.email) || "").trim();
+        const email = normEmail(req.body && req.body.email);
         if (!email) return res.status(400).json({ success: false, message: "Enter your email address" });
         const sent = { success: true, message: "If an account uses this email, we've sent it a reset code. It works for 5 minutes." };
 
         const user = await User.findOne({ email }).select("firstName email");
         if (!user) return res.status(200).json(sent);
         // At most one code a minute
-        if (await OTP.exists({ email, purpose: "reset", createdAt: { $gt: new Date(Date.now() - 60 * 1000) } })) {
-            return res.status(200).json(sent);
-        }
-        await OTP.deleteMany({ email, purpose: "reset" });
-        const otp = sixDigits();
-        await OTP.create({ email, otp, purpose: "reset" });
+        const otp = await issueCode(email, "reset");
+        if (!otp) return res.status(200).json(sent);
         await mailSender(
             email,
             "Your password reset code",
@@ -109,31 +87,21 @@ exports.forgotPassword = async (req, res) => {
 // POST /auth/reset-password { email, otp, password }
 exports.resetPassword = async (req, res) => {
     try {
-        const email = String((req.body && req.body.email) || "").trim();
+        const email = normEmail(req.body && req.body.email);
         const otp = String((req.body && req.body.otp) || "").trim();
-        const password = String((req.body && req.body.password) || "");
+        const password = typeof (req.body && req.body.password) === "string" ? req.body.password : "";
         if (!email || !otp || !password) return res.status(400).json({ success: false, message: "Enter the code and a new password" });
         if (password.length < MIN_PASSWORD) return res.status(400).json({ success: false, message: `Use at least ${MIN_PASSWORD} characters for the new password` });
         if (password.length > 128) return res.status(400).json({ success: false, message: "The password is too long" });
 
-        // Count every try, atomically, so many guesses at once can't get past the limit
-        const code = await OTP.findOneAndUpdate({ email, purpose: "reset" }, { $inc: { attempts: 1 } }, { sort: { createdAt: -1 }, new: true });
-        if (!code) return res.status(400).json({ success: false, message: "This code has expired. Ask for a new one." });
-        if (code.attempts > RESET_TRIES) {
-            await OTP.deleteMany({ email, purpose: "reset" });
-            return res.status(400).json({ success: false, message: "Too many wrong tries. Ask for a new code." });
-        }
-        if (code.otp !== otp) {
-            const left = RESET_TRIES - code.attempts;
-            if (left <= 0) await OTP.deleteMany({ email, purpose: "reset" });
-            return res.status(400).json({ success: false, message: left > 0 ? `That code isn't right. ${left} ${left === 1 ? "try" : "tries"} left.` : "Too many wrong tries. Ask for a new code." });
-        }
+        // Every try counts, atomically, so many guesses at once can't get past the limit
+        const codeProblem = await checkCode(email, "reset", otp);
+        if (codeProblem) return res.status(400).json({ success: false, message: codeProblem });
 
         const user = await User.findOne({ email }).select("firstName email");
-        await OTP.deleteMany({ email, purpose: "reset" });
         if (!user) return res.status(400).json({ success: false, message: "This code has expired. Ask for a new one." });
 
-        await User.updateOne({ _id: user._id }, { $set: { password: await bcrypt.hash(password, 10), passwordChangedAt: new Date() } });
+        await User.updateOne({ _id: user._id }, { $set: { password: await bcrypt.hash(password, 10), passwordChangedAt: new Date(), failedLogins: 0, lockedUntil: null } });
         invalidateRoleCache(user._id);
         mailSender(
             user.email,
@@ -151,8 +119,12 @@ exports.resetPassword = async (req, res) => {
 // Register User
 exports.register = async (req, res) => {
     try {
-        const { firstName, lastName, email, password, role, centreId, otp } = req.body;
-        console.log(`[register] New registration attempt for: ${email} (Role: ${role})`);
+        const body = req.body || {};
+        const { password, role, centreId } = body;
+        const email = normEmail(body.email);
+        const firstName = typeof body.firstName === "string" ? body.firstName.trim().slice(0, 50) : "";
+        const lastName = typeof body.lastName === "string" ? body.lastName.trim().slice(0, 50) : "";
+        const otp = typeof body.otp === "string" || typeof body.otp === "number" ? String(body.otp).trim() : "";
 
         if (!firstName || !lastName || !email || !password || !role || !otp) {
             return res.status(400).json({ success: false, message: "All fields including OTP are required" });
@@ -175,11 +147,9 @@ exports.register = async (req, res) => {
             return res.status(400).json({ success: false, message: "User already exists" });
         }
 
-        // Verify OTP
-        const recentOtp = await OTP.find({ email, purpose: { $ne: "reset" } }).sort({ createdAt: -1 }).limit(1);
-        if (recentOtp.length === 0 || otp !== recentOtp[0].otp) {
-            return res.status(400).json({ success: false, message: "Invalid or expired OTP" });
-        }
+        // Verify the code (limited tries)
+        const codeProblem = await checkCode(email, "signup", otp);
+        if (codeProblem) return res.status(400).json({ success: false, message: codeProblem });
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -222,7 +192,8 @@ exports.register = async (req, res) => {
 // Login User
 exports.login = async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const email = normEmail(req.body && req.body.email);
+        const password = typeof (req.body && req.body.password) === "string" ? req.body.password : "";
         if (!email || !password) {
             return res.status(400).json({ success: false, message: "All fields are required" });
         }
@@ -231,8 +202,15 @@ exports.login = async (req, res) => {
         if (!user) {
             return res.status(401).json({ success: false, message: "User is not registered, please sign up first" });
         }
+        // Too many wrong passwords in a row lock the account for a while (stored in the database,
+        // so it holds across all server instances)
+        if (user.lockedUntil && user.lockedUntil > new Date()) {
+            const minutes = Math.ceil((user.lockedUntil - Date.now()) / 60000);
+            return res.status(429).json({ success: false, message: `Too many wrong passwords. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}, or use "Forgot password?".` });
+        }
 
         if (await bcrypt.compare(password, user.password)) {
+            if (user.failedLogins || user.lockedUntil) await User.updateOne({ _id: user._id }, { $set: { failedLogins: 0, lockedUntil: null } });
             await syncTemporaryRole(user);
             const token = signToken(user);
 
@@ -243,9 +221,13 @@ exports.login = async (req, res) => {
                 token,
                 user: await withAccountLevel(publicUser)
             });
-        } else {
-            return res.status(401).json({ success: false, message: "Incorrect password" });
         }
+        const after = await User.findOneAndUpdate({ _id: user._id }, { $inc: { failedLogins: 1 } }, { new: true, projection: { failedLogins: 1 } });
+        if (after && after.failedLogins >= MAX_FAILED_LOGINS) {
+            await User.updateOne({ _id: user._id }, { $set: { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60000) } });
+            return res.status(429).json({ success: false, message: `Too many wrong passwords. Your account is locked for ${LOCK_MINUTES} minutes, or use "Forgot password?".` });
+        }
+        return res.status(401).json({ success: false, message: "Incorrect password" });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }
@@ -256,9 +238,10 @@ exports.approveManager = async (req, res) => {
     try {
         const { managerId, action } = req.body; // action: 'Approve' or 'Reject'
 
-        if (!managerId || !action) {
-            return res.status(400).json({ success: false, message: "Manager ID and action are required" });
+        if (!managerId || !["Approve", "Reject"].includes(action)) {
+            return res.status(400).json({ success: false, message: "Manager ID and an action (Approve or Reject) are required" });
         }
+        if (!mongoose.Types.ObjectId.isValid(managerId)) return res.status(404).json({ success: false, message: "Manager not found in your centre" });
 
         const manager = await User.findById(managerId);
         if (!manager || manager.role !== "Manager" || String(manager.centreId) !== req.user.centreId) {
@@ -273,7 +256,8 @@ exports.approveManager = async (req, res) => {
         return res.status(200).json({
             success: true,
             message: `Manager account ${action.toLowerCase()}d successfully`,
-            manager
+            // Never send the password hash
+            manager: await User.findById(manager._id).select(SELF_FIELDS)
         });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });

@@ -482,7 +482,7 @@ const YatraDetails = () => {
         <>
           <div className="tab-row" style={{ display: 'flex', gap: '16px', marginBottom: '24px', flexWrap: 'wrap' }}>
             <Button variant={activeTab === 'expenses' ? 'primary' : 'default'} onClick={() => setActiveTab('expenses')} style={{ width: 'auto' }}>Expenses</Button>
-            <Button variant={activeTab === 'tickets' ? 'primary' : 'default'} onClick={() => setActiveTab('tickets')} style={{ width: 'auto' }}>Tickets</Button>
+            {isYatraOwner && <Button variant={activeTab === 'tickets' ? 'primary' : 'default'} onClick={() => setActiveTab('tickets')} style={{ width: 'auto' }}>Tickets</Button>}
             {(isYatraOwner || myRegStatus?.status === 'Approved') && (
               <Button variant={activeTab === 'expenseRequests' ? 'primary' : 'default'} onClick={() => setActiveTab('expenseRequests')} style={{ width: 'auto' }}>
                 Expense Requests{expenseReqCount > 0 && <span className="tab-count" aria-label={expenseReqCount + ' waiting'}>{expenseReqCount}</span>}
@@ -502,7 +502,7 @@ const YatraDetails = () => {
 
             {activeTab === 'ticketSheet' && <TicketSheet yatraId={id} yatraTitle={yatra.title} />}
 
-            {activeTab === 'tickets' && (
+            {activeTab === 'tickets' && isYatraOwner && (
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
                   <h2>Tickets</h2>

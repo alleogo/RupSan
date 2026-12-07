@@ -7,6 +7,7 @@ const mailSender = require("../utils/mailSender");
 const { escapeHtml } = require("../utils/notify");
 const { clearTemporaryAccess } = require("../utils/tempManager");
 const { invalidateRoleCache } = require("../middlewares/auth");
+const { PUBLIC_USER_FIELDS } = require("../utils/userFields");
 
 // Centre Controller - The centre list (Super Admin), centre admins and co-admins
 
@@ -166,7 +167,7 @@ exports.appointAdmin = async (req, res) => {
         if (!mongoose.Types.ObjectId.isValid(userId)) return res.status(400).json({ success: false, message: "Choose a person" });
         const centre = await Centre.findById(req.params.id);
         if (!centre) return res.status(404).json({ success: false, message: "Centre not found" });
-        const user = await User.findById(userId).select("-password");
+        const user = await User.findById(userId).select(PUBLIC_USER_FIELDS);
         if (!user) return res.status(404).json({ success: false, message: "User not found" });
 
         const alreadyThisAdmin = centre.admin && String(centre.admin) === String(user._id);
@@ -270,7 +271,7 @@ exports.addCoAdmin = async (req, res) => {
         const centre = await loadOwnCentreAsPrimary(req, res);
         if (!centre) return;
         if (!mongoose.Types.ObjectId.isValid(req.body.userId)) return res.status(400).json({ success: false, message: "Choose a person" });
-        const user = await User.findById(req.body.userId).select("-password");
+        const user = await User.findById(req.body.userId).select(PUBLIC_USER_FIELDS);
         if (!user || String(user.centreId) !== String(centre._id)) return res.status(404).json({ success: false, message: "This person is not a member of your centre" });
         if (!MEMBER_ROLES.includes(user.role)) return res.status(400).json({ success: false, message: `${user.firstName} is already an admin` });
 

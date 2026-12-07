@@ -11,6 +11,7 @@ const { escapeHtml, getSiteUrl } = require("../utils/notify");
 // Registration Controller - Manages Yatra registration and participant approval
 
 // Only the manager who created a yatra (or an admin) may handle its enrollment requests
+const mongoose = require("mongoose");
 const { canSeeYatra, canManageYatra } = require("../utils/yatraAccess");
 
 exports.registerForYatra = async (req, res) => {
@@ -20,6 +21,9 @@ exports.registerForYatra = async (req, res) => {
 
         if (!yatraId) {
             return res.status(400).json({ success: false, message: "Yatra ID is required" });
+        }
+        if (!mongoose.Types.ObjectId.isValid(yatraId)) {
+            return res.status(404).json({ success: false, message: "Yatra not found" });
         }
 
         const user = await User.findById(req.user.id);
@@ -48,13 +52,19 @@ exports.registerForYatra = async (req, res) => {
             paymentScreenshot = result.secure_url;
         }
 
-        const registration = await YatraRegistration.create({
-            user: req.user.id,
-            yatra: yatraId,
-            paymentRefId,
-            paymentScreenshot,
-            status: "Pending"
-        });
+        let registration;
+        try {
+            registration = await YatraRegistration.create({
+                user: req.user.id,
+                yatra: yatraId,
+                paymentRefId: typeof paymentRefId === "string" ? paymentRefId.trim().slice(0, 100) : undefined,
+                paymentScreenshot,
+                status: "Pending"
+            });
+        } catch (err) {
+            if (err.code === 11000) return res.status(400).json({ success: false, message: "You are already registered for this Yatra" });
+            throw err;
+        }
 
         // Notify the yatra's managers (main manager and co-managers) of the new enrollment request
         const managers = await User.find({ _id: { $in: [yatra.createdBy, ...(yatra.managers || [])] } }).select("email firstName");
@@ -85,9 +95,19 @@ exports.registerForYatra = async (req, res) => {
 exports.updateRegistrationDetails = async (req, res) => {
     try {
         const { registrationId } = req.params;
-        const { amountToBePaid, paidOnline, paidCash, firstName, lastName } = req.body;
+        const { amountToBePaid, paidOnline, paidCash, firstName, lastName } = req.body || {};
+        // Amounts are whole or decimal rupees, never negative
+        const amounts = {};
+        for (const [key, value] of Object.entries({ amountToBePaid, paidOnline, paidCash })) {
+            if (value === undefined || value === null || value === "") continue;
+            const n = Number(value);
+            if (!Number.isFinite(n) || n < 0 || n > 10000000) return res.status(400).json({ success: false, message: "Amounts must be numbers of 0 or more" });
+            amounts[key] = Math.round(n * 100) / 100;
+        }
+        const nameOf = (v) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 50) : "");
         console.log(`[updateRegistrationDetails] Updating registration: ${registrationId}, Amount: ${amountToBePaid}`);
 
+        if (!mongoose.Types.ObjectId.isValid(registrationId)) return res.status(404).json({ success: false, message: "Registration not found" });
         const existing = await YatraRegistration.findById(registrationId).populate("yatra", "createdBy managers centre visibility");
         if (!existing) {
             return res.status(404).json({ success: false, message: "Registration not found" });
@@ -98,7 +118,7 @@ exports.updateRegistrationDetails = async (req, res) => {
 
         const registration = await YatraRegistration.findByIdAndUpdate(
             registrationId, 
-            { amountToBePaid, paidOnline, paidCash }, 
+            { $set: amounts }, 
             { new: true }
         ).populate({ path: "user", select: USER_FIELDS, populate: { path: "centreId", select: "name" } }).populate("yatra");
 
@@ -106,10 +126,10 @@ exports.updateRegistrationDetails = async (req, res) => {
             return res.status(404).json({ success: false, message: "Registration not found" });
         }
 
-        if (firstName || lastName) {
+        if (nameOf(firstName) || nameOf(lastName)) {
             const updates = {};
-            if (firstName) updates.firstName = firstName;
-            if (lastName) updates.lastName = lastName;
+            if (nameOf(firstName)) updates.firstName = nameOf(firstName);
+            if (nameOf(lastName)) updates.lastName = nameOf(lastName);
             await User.findByIdAndUpdate(registration.user._id, updates);
             
             // Re-populate user to return updated name
@@ -181,6 +201,7 @@ exports.approveRegistration = async (req, res) => {
         const { action } = req.body; // 'Approve' or 'Reject'
         console.log(`[approveRegistration] Manager action: ${action} for registration: ${registrationId}`);
 
+        if (!mongoose.Types.ObjectId.isValid(registrationId)) return res.status(404).json({ success: false, message: "Registration not found" });
         const registration = await YatraRegistration.findById(registrationId).populate({ path: "user", select: USER_FIELDS, populate: { path: "centreId", select: "name" } }).populate("yatra");
         if (!registration) {
             return res.status(404).json({ success: false, message: "Registration not found" });
@@ -189,8 +210,13 @@ exports.approveRegistration = async (req, res) => {
             return res.status(403).json({ success: false, message: "Only this Yatra's manager can approve or reject its enrollments" });
         }
 
-        registration.status = action === 'Approve' ? 'Approved' : 'Rejected';
-        if (action === 'Approve') {
+        if (!["Approve", "Reject"].includes(action)) {
+            return res.status(400).json({ success: false, message: "Action must be Approve or Reject" });
+        }
+        const wasApproved = registration.status === "Approved";
+        registration.status = action === "Approve" ? "Approved" : "Rejected";
+        // Newly approved people owe the yatra's fee; approving again keeps an amount a manager set by hand
+        if (action === "Approve" && !wasApproved) {
             registration.amountToBePaid = registration.yatra.registrationFee;
         }
         await registration.save();

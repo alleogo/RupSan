@@ -70,6 +70,9 @@ const Profile = () => {
     }
   }, [user]);
 
+  const [emailCodeFor, setEmailCodeFor] = useState('');   // new email a confirmation code was sent to
+  const [emailCode, setEmailCode] = useState('');
+
   const handleFileSelect = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -105,9 +108,7 @@ const Profile = () => {
     try {
       const formData = new FormData();
       formData.append('navbarLogo', blob, 'navbar-logo.jpg');
-      console.log('Uploading logo, blob size:', blob.size, 'type:', blob.type);
       const res = await settingsApi.update(formData);
-      console.log('Upload response:', res.data);
       if (res.data.success) {
         setMsg({ text: 'Logo updated successfully! Refresh to see changes globally.', type: 'success' });
         setSettings(res.data.settings);
@@ -145,14 +146,26 @@ const Profile = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
+  const emailChanged = formData.email.trim().toLowerCase() !== String(user?.email || '').toLowerCase();
+
   const handleUpdate = async (e) => {
     e.preventDefault();
     setLoading(true);
     setMsg({ text: '', type: '' });
     
     try {
-      const res = await api.put('/user/profile', formData);
+      // A new email is confirmed with a code sent to it before anything is saved
+      if (emailChanged && emailCodeFor !== formData.email.trim().toLowerCase()) {
+        const sent = await api.post('/user/email-code', { email: formData.email });
+        setEmailCodeFor(formData.email.trim().toLowerCase());
+        setEmailCode('');
+        setMsg({ text: `${sent.data.message} Then press Save again.`, type: 'success' });
+        setLoading(false);
+        return;
+      }
+      const res = await api.put('/user/profile', emailChanged ? { ...formData, emailCode } : formData);
       if (res.data.success) {
+        setEmailCodeFor(''); setEmailCode('');
         setMsg({ text: res.data.message, type: 'success' });
         // Update user context and localStorage
         const updatedUser = res.data.user;
@@ -259,6 +272,15 @@ const Profile = () => {
             </div>
           </div>
           <Input label="Email Address" name="email" type="email" value={formData.email} onChange={handleChange} placeholder="email@example.com" />
+          {emailChanged && emailCodeFor === formData.email.trim().toLowerCase() && (
+            <div style={{ marginTop: '-6px', marginBottom: '16px' }}>
+              <label htmlFor="email-code" style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>Code sent to {emailCodeFor}</label>
+              <input id="email-code" className="input-field" value={emailCode} onChange={e => setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" style={{ letterSpacing: '4px' }} />
+            </div>
+          )}
+          {emailChanged && emailCodeFor !== formData.email.trim().toLowerCase() && (
+            <p style={{ fontSize: '0.8rem', marginTop: '-8px', marginBottom: '16px' }}>When you save, we'll email a code to the new address to confirm it.</p>
+          )}
           <Input label="Phone Number" name="phoneNumber" value={formData.phoneNumber} onChange={handleChange} placeholder="+91 9876543210" />
           {/* The Super Admin doesn't belong to a centre and isn't verified */}
           {user.role !== 'SuperAdmin' && (

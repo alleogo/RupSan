@@ -3,6 +3,16 @@ const express = require("express");
 const cors = require("cors");
 const fileUpload = require("express-fileupload");
 const app = express();
+const { sanitizeBody, hideServerErrors, securityHeaders } = require("./middlewares/security");
+app.disable("x-powered-by");
+
+if (!process.env.JWT_SECRET) {
+    // Without it nobody can sign in, and a guessable fallback would let anyone forge a sign-in
+    throw new Error("JWT_SECRET is not set");
+}
+if (process.env.JWT_SECRET.length < 32) {
+    console.error("[Security] JWT_SECRET is shorter than 32 characters. Set a long random value (e.g. `openssl rand -base64 48`).");
+}
 const { connect, ensureConnected } = require("./config/database");
 
 // Middleware
@@ -26,13 +36,20 @@ app.use(cors((req, callback) => {
         exposedHeaders: ["X-Total-Count", "X-Export-Truncated"]
     });
 }));
-app.use(express.json({ limit: '100mb' }));
-app.use(express.urlencoded({ extended: true, limit: '100mb' }));
+app.use(securityHeaders);
+app.use(hideServerErrors);
+// Requests carry form fields and small lists; files come through fileUpload below
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 app.use(fileUpload({
     useTempFiles: true,
     tempFileDir: "/tmp/",
-    limits: { fileSize: 100 * 1024 * 1024 }, // 100MB limit
+    limits: { fileSize: 20 * 1024 * 1024, files: 5, fields: 100 },
+    // Refuse a file over the limit instead of quietly cutting it short
+    abortOnLimit: true,
+    responseOnLimit: JSON.stringify({ success: false, message: "That file is too large. Files can be up to 20MB." })
 }));
+app.use(sanitizeBody);
 
 // Connect DB
 connect();
