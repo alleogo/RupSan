@@ -29,6 +29,7 @@ const YatraDetails = () => {
   const [registrationsLog, setRegistrationsLog] = useState([]);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [ticketToDelete, setTicketToDelete] = useState(null);
+  const [regToDelete, setRegToDelete] = useState(null);
   const [ticketDetailsFor, setTicketDetailsFor] = useState(null);
   const [ticketNotice, setTicketNotice] = useState('');
   // Expense requests waiting on me (managers: to review; participants: sent back to me)
@@ -195,6 +196,12 @@ const YatraDetails = () => {
   };
 
   /* --- Registration / Enrollment Handlers --- */
+  const handleDeleteReg = async (regId) => {
+    await registrationApi.delete(regId);
+    setRegistrationsLog(list => list.filter(r => r._id !== regId));
+    setRegToDelete(null);
+  };
+
   const handleEnrollSubmit = async (e) => {
     e.preventDefault();
     try {
@@ -363,6 +370,12 @@ const YatraDetails = () => {
       {confirmDeleteOpen && (
         <ConfirmDelete title="Delete this yatra?" confirmLabel="Delete yatra" onConfirm={handleDeleteYatra} onClose={() => setConfirmDeleteOpen(false)}>
           <p><strong>{yatra.title}</strong> will be removed for everyone, along with its seat allotment sheet and expense requests. This can't be undone.</p>
+        </ConfirmDelete>
+      )}
+
+      {regToDelete && (
+        <ConfirmDelete title="Delete this registration?" confirmLabel="Delete registration" onConfirm={() => handleDeleteReg(regToDelete._id)} onClose={() => setRegToDelete(null)}>
+          <p><strong>{regToDelete.user?.firstName} {regToDelete.user?.lastName}</strong> will be removed from this yatra, along with the amounts recorded for them (₹{regToDelete.paidOnline || 0} online, ₹{regToDelete.paidCash || 0} cash). They can enrol again later. This can't be undone.</p>
         </ConfirmDelete>
       )}
       {ticketDetailsFor && (
@@ -591,7 +604,12 @@ const YatraDetails = () => {
                         <td style={{ padding: '12px', color: left > 0 ? 'var(--accent-danger)' : 'var(--accent-success)' }}>₹{left}</td>
                         <td style={{ padding: '12px' }}>
                           {isYatraOwner && (
-                            <Button variant="default" style={{ padding: '4px 8px', fontSize: '0.8rem' }} onClick={() => { setEditRegData(reg); setRegEditModalOpen(true); }}>Edit Details</Button>
+                            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                              <Button variant="default" style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem' }} onClick={() => { setEditRegData(reg); setRegEditModalOpen(true); }}>Edit Details</Button>
+                              <MoreMenu label="More registration actions" items={[
+                                { label: 'Delete registration', danger: true, onClick: () => setRegToDelete(reg) }
+                              ]} />
+                            </div>
                           )}
                         </td>
                       </tr>

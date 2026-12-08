@@ -110,6 +110,7 @@ export const registrationApi = {
   register: (data) => api.post('/registration/register', data), // Now handles FormData
   approve: (id, action) => api.put(`/registration/approve/${id}`, { action }),
   updateDetails: (id, data) => api.put(`/registration/${id}/details`, data),
+  delete: (id) => api.delete(`/registration/${id}`),
   myStatus: (yatraId) => api.get(`/registration/my-status/${yatraId}`),
   myRegistrations: () => api.get('/registration/my-registrations')
 };

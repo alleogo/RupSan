@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { registerForYatra, updateRegistrationDetails, getYatraRegistrations, approveRegistration, getMyRegistrationStatus, getMyRegistrations } = require("../controllers/registration");
+const { registerForYatra, updateRegistrationDetails, getYatraRegistrations, approveRegistration, getMyRegistrationStatus, getMyRegistrations, deleteRegistration } = require("../controllers/registration");
 const { auth, isManager } = require("../middlewares/auth");
 
 router.post("/register", auth, registerForYatra);
@@ -9,6 +9,7 @@ router.get("/my-registrations", auth, getMyRegistrations);
 router.get("/my-status/:yatraId", auth, getMyRegistrationStatus);
 router.get("/:yatraId", auth, isManager, getYatraRegistrations);
 router.put("/approve/:registrationId", auth, isManager, approveRegistration);
+router.delete("/:registrationId", auth, isManager, deleteRegistration);
 
 module.exports = router;
 

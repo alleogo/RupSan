@@ -231,6 +231,27 @@ exports.approveRegistration = async (req, res) => {
     }
 };
 
+// Remove an enrolment (for example someone who dropped out). Only the yatra's managers or an admin
+// of its centre may do this. The person can enrol again afterwards.
+exports.deleteRegistration = async (req, res) => {
+    try {
+        const { registrationId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(registrationId)) return res.status(404).json({ success: false, message: "Registration not found" });
+        const registration = await YatraRegistration.findById(registrationId).populate("yatra", "createdBy managers centre visibility");
+        if (!registration) {
+            return res.status(404).json({ success: false, message: "Registration not found" });
+        }
+        if (!registration.yatra || !canManageYatra(req.user, registration.yatra)) {
+            return res.status(403).json({ success: false, message: "Only this Yatra's manager can delete its registrations" });
+        }
+        await YatraRegistration.deleteOne({ _id: registration._id });
+        console.log(`[deleteRegistration] ${req.user.id} deleted registration ${registrationId} (user ${registration.user}, yatra ${registration.yatra._id})`);
+        return res.status(200).json({ success: true, message: "Registration deleted" });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 exports.getMyRegistrations = async (req, res) => {
     try {
         const registrations = await YatraRegistration.find({ user: req.user.id })
