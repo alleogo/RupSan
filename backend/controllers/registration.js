@@ -12,7 +12,30 @@ const { escapeHtml, getSiteUrl } = require("../utils/notify");
 
 // Only the manager who created a yatra (or an admin) may handle its enrollment requests
 const mongoose = require("mongoose");
-const { canSeeYatra, canManageYatra } = require("../utils/yatraAccess");
+const { canSeeYatra, canManageYatra, loadManageableYatra } = require("../utils/yatraAccess");
+const { escapeRegex } = require("../utils/notify");
+
+// Amounts are whole or decimal rupees, never negative. Returns { amounts } or { error }.
+const readAmounts = (body) => {
+    const amounts = {};
+    for (const key of ["amountToBePaid", "paidOnline", "paidCash"]) {
+        const value = body[key];
+        if (value === undefined || value === null || value === "") continue;
+        const n = Number(value);
+        if (!Number.isFinite(n) || n < 0 || n > 10000000) return { error: "Amounts must be numbers of 0 or more" };
+        amounts[key] = Math.round(n * 100) / 100;
+    }
+    return { amounts };
+};
+
+// Users with an account who can see this yatra: its centre, centres it's shared with, or everyone
+const usersWhoCanSee = (yatra) => {
+    const filter = { status: { $ne: "Rejected" } };
+    if (yatra.centre && !(yatra.visibility && yatra.visibility.allCentres)) {
+        filter.centreId = { $in: [yatra.centre, ...((yatra.visibility && yatra.visibility.centres) || [])] };
+    }
+    return filter;
+};
 
 exports.registerForYatra = async (req, res) => {
     try {
@@ -96,14 +119,8 @@ exports.updateRegistrationDetails = async (req, res) => {
     try {
         const { registrationId } = req.params;
         const { amountToBePaid, paidOnline, paidCash, firstName, lastName } = req.body || {};
-        // Amounts are whole or decimal rupees, never negative
-        const amounts = {};
-        for (const [key, value] of Object.entries({ amountToBePaid, paidOnline, paidCash })) {
-            if (value === undefined || value === null || value === "") continue;
-            const n = Number(value);
-            if (!Number.isFinite(n) || n < 0 || n > 10000000) return res.status(400).json({ success: false, message: "Amounts must be numbers of 0 or more" });
-            amounts[key] = Math.round(n * 100) / 100;
-        }
+        const { amounts, error } = readAmounts(req.body || {});
+        if (error) return res.status(400).json({ success: false, message: error });
         const nameOf = (v) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 50) : "");
         console.log(`[updateRegistrationDetails] Updating registration: ${registrationId}, Amount: ${amountToBePaid}`);
 
@@ -247,6 +264,99 @@ exports.deleteRegistration = async (req, res) => {
         await YatraRegistration.deleteOne({ _id: registration._id });
         console.log(`[deleteRegistration] ${req.user.id} deleted registration ${registrationId} (user ${registration.user}, yatra ${registration.yatra._id})`);
         return res.status(200).json({ success: true, message: "Registration deleted" });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// People a manager can add to the Registrations Log by hand: accounts that can see the yatra and
+// aren't in the log yet. Searched by name, email or phone.
+exports.findPeopleToAdd = async (req, res) => {
+    try {
+        const yatra = await loadManageableYatra(req, res, req.params.yatraId);
+        if (!yatra) return;
+        const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 60) : "";
+        const inLog = await YatraRegistration.find({ yatra: yatra._id, status: "Approved" }).distinct("user");
+        const filter = { ...usersWhoCanSee(yatra), _id: { $nin: inLog } };
+        if (search) {
+            const escaped = escapeRegex(search);
+            const regex = new RegExp(escaped, "i");
+            filter.$or = [
+                { firstName: regex }, { lastName: regex }, { email: regex }, { phoneNumber: regex },
+                { $expr: { $regexMatch: { input: { $concat: ["$firstName", " ", "$lastName"] }, regex: escaped, options: "i" } } }
+            ];
+        }
+        const people = await User.find(filter)
+            .select("firstName lastName email phoneNumber role centreId")
+            .populate("centreId", "name")
+            .sort({ firstName: 1, lastName: 1 })
+            .limit(20)
+            .lean();
+        // Say who already asked to join or was turned down, so the manager knows what adding them does
+        const others = await YatraRegistration.find({ yatra: yatra._id, user: { $in: people.map(p => p._id) } }).select("user status").lean();
+        const statusOf = new Map(others.map(r => [String(r.user), r.status]));
+        return res.status(200).json({
+            success: true,
+            people: people.map(p => ({ ...p, registrationStatus: statusOf.get(String(p._id)) || null }))
+        });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Add someone to the Registrations Log by hand (for example someone who paid in person). They're
+// approved straight away. A pending or rejected enrolment of theirs is approved instead of adding a second one.
+exports.addRegistrationManually = async (req, res) => {
+    try {
+        const yatra = await loadManageableYatra(req, res, req.params.yatraId);
+        if (!yatra) return;
+        const body = req.body || {};
+        if (typeof body.userId !== "string" || !mongoose.Types.ObjectId.isValid(body.userId)) {
+            return res.status(400).json({ success: false, message: "Choose the person to add" });
+        }
+        const { amounts, error } = readAmounts(body);
+        if (error) return res.status(400).json({ success: false, message: error });
+
+        const person = await User.findOne({ _id: body.userId, ...usersWhoCanSee(yatra) }).select("firstName email");
+        if (!person) {
+            return res.status(404).json({ success: false, message: "That person can't be found, or this yatra isn't shared with their centre" });
+        }
+
+        let registration = await YatraRegistration.findOne({ user: person._id, yatra: yatra._id });
+        if (registration && registration.status === "Approved") {
+            return res.status(400).json({ success: false, message: "This person is already in the Registrations Log" });
+        }
+        const fields = {
+            status: "Approved",
+            amountToBePaid: yatra.registrationFee || 0,
+            ...amounts,
+            addedBy: req.user.id
+        };
+        if (registration) {
+            registration.set(fields);
+            await registration.save();
+        } else {
+            try {
+                registration = await YatraRegistration.create({ user: person._id, yatra: yatra._id, ...fields });
+            } catch (err) {
+                if (err.code === 11000) return res.status(400).json({ success: false, message: "This person is already in the Registrations Log" });
+                throw err;
+            }
+        }
+        await registration.populate({ path: "user", select: USER_FIELDS, populate: { path: "centreId", select: "name" } });
+        console.log(`[addRegistrationManually] ${req.user.id} added user ${person._id} to yatra ${yatra._id}`);
+
+        // Let them know (mailSender never throws; the entry is saved even if the email fails)
+        await mailSender(
+            person.email,
+            `You've been added to ${yatra.title}`,
+            `<p>Dear ${escapeHtml(person.firstName)},</p>
+             <p>You have been added to <b>${escapeHtml(yatra.title)}</b> by its manager.</p>
+             <p><a href="${getSiteUrl(req)}/yatra/${yatra._id}">Open the Yatra page</a> to see the details and what is left to pay.</p>
+             <p>Thank you!</p>`
+        );
+
+        return res.status(201).json({ success: true, message: "Added to the Registrations Log", registration });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }

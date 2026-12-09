@@ -36,6 +36,12 @@ const yatraRegistrationSchema = new mongoose.Schema({
         enum: ["Pending", "Approved", "Rejected"],
         default: "Pending" // Starts as Pending until Manager approves the screenshot
     },
+    // Set when a manager added the person to the log by hand (no enrolment request)
+    addedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
+    },
     // When the post-yatra review request was emailed (so the daily job never sends it twice)
     reviewEmailSentAt: {
         type: Date,

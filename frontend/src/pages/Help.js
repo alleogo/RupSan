@@ -77,7 +77,7 @@ const FAQS = [
   { g: 'manager', q: 'How do I create a yatra?', a: <p>Go to <Link to="/yatra-management">Yatra Management</Link> and create one with its dates, destination and registration fee. Choose which centres can see it. Only people from those centres will find it and can enrol.</p> },
   { g: 'manager', q: 'How do I approve enrolments and record payments?', a: <>
     <p>Pending enrolments are on the yatra's <strong>Requests</strong> tab, with the payment reference and screenshot. Approve or reject each one.</p>
-    <p>Approved people move to the <strong>Registrations Log</strong>, where you record what they've paid. You can also set a different amount for someone, such as a discount. If someone drops out, use <strong>⋯ › Delete registration</strong> on their row to remove them; they can enrol again later.</p>
+    <p>Approved people move to the <strong>Registrations Log</strong>, where you record what they've paid. You can also set a different amount for someone, such as a discount. To add someone who enrolled in person, use <strong>+ Add entry</strong>, find their account and fill in the amounts. If someone drops out, use <strong>⋯ › Delete registration</strong> on their row to remove them; they can enrol again later.</p>
     <p>If you change the registration fee, everyone's amount updates, except people you gave a special amount to.</p>
   </> },
   { g: 'manager', q: 'Can I share a yatra with another manager or hand it over?', a: <p>Yes. On the yatra page, press <strong>Managers</strong>. You can invite another manager of your centre to <strong>share</strong> the yatra (you both manage it) or <strong>hand it over</strong> (they become the main manager). They have to accept. Your centre's admin can also assign managers.</p> },

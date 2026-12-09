@@ -111,6 +111,8 @@ export const registrationApi = {
   approve: (id, action) => api.put(`/registration/approve/${id}`, { action }),
   updateDetails: (id, data) => api.put(`/registration/${id}/details`, data),
   delete: (id) => api.delete(`/registration/${id}`),
+  peopleToAdd: (yatraId, search) => api.get(`/registration/${yatraId}/people-to-add`, { params: { search } }),
+  addManually: (yatraId, data) => api.post(`/registration/${yatraId}/manual`, data),
   myStatus: (yatraId) => api.get(`/registration/my-status/${yatraId}`),
   myRegistrations: () => api.get('/registration/my-registrations')
 };

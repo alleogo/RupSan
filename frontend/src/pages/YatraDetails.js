@@ -8,6 +8,7 @@ import AadharCardLink from '../components/AadharCardLink';
 import VisibilityPicker from '../components/VisibilityPicker';
 import { visibilityLabel, visibilityValue, userCentreId, managerNames } from '../utils/yatraAccess';
 import YatraManagersModal from '../components/YatraManagersModal';
+import AddRegistrationModal from '../components/AddRegistrationModal';
 import TicketSheet from '../components/TicketSheet';
 import TicketDetailsModal from '../components/TicketDetailsModal';
 import YatraExpenses from '../components/YatraExpenses';
@@ -30,6 +31,7 @@ const YatraDetails = () => {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [ticketToDelete, setTicketToDelete] = useState(null);
   const [regToDelete, setRegToDelete] = useState(null);
+  const [addRegOpen, setAddRegOpen] = useState(false);
   const [ticketDetailsFor, setTicketDetailsFor] = useState(null);
   const [ticketNotice, setTicketNotice] = useState('');
   // Expense requests waiting on me (managers: to review; participants: sent back to me)
@@ -373,6 +375,15 @@ const YatraDetails = () => {
         </ConfirmDelete>
       )}
 
+      {addRegOpen && (
+        <AddRegistrationModal yatraId={id} fee={yatra.registrationFee} onClose={() => setAddRegOpen(false)}
+          onAdded={(reg) => {
+            setRegistrationsLog(list => [...list.filter(r => r._id !== reg._id), reg]);
+            setRequests(list => list.filter(r => r._id !== reg._id));
+            setAddRegOpen(false);
+          }} />
+      )}
+
       {regToDelete && (
         <ConfirmDelete title="Delete this registration?" confirmLabel="Delete registration" onConfirm={() => handleDeleteReg(regToDelete._id)} onClose={() => setRegToDelete(null)}>
           <p><strong>{regToDelete.user?.firstName} {regToDelete.user?.lastName}</strong> will be removed from this yatra, along with the amounts recorded for them (₹{regToDelete.paidOnline || 0} online, ₹{regToDelete.paidCash || 0} cash). They can enrol again later. This can't be undone.</p>
@@ -578,7 +589,10 @@ const YatraDetails = () => {
 
             {activeTab === 'registrationsLog' && (
               <div>
-                <h2 style={{ marginBottom: '16px' }}>Registrations Log</h2>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+                  <h2>Registrations Log</h2>
+                  {isYatraOwner && <Button style={{ width: 'auto' }} onClick={() => setAddRegOpen(true)}>+ Add entry</Button>}
+                </div>
                 <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
