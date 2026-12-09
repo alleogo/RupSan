@@ -1402,3 +1402,39 @@ p {
 @media (prefers-reduced-motion: reduce) {
   .processing-spinner { animation-duration: 2.4s; }
 }
+
+/* Tickets tab: one card per journey, holding its tickets */
+.journey-card {
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  overflow: hidden;
+}
+.journey-card > summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 16px;
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+  background: var(--inset-bg);
+}
+.journey-card > summary::-webkit-details-marker { display: none; }
+.journey-card > summary::before {
+  content: "▸";
+  position: absolute;
+  left: 10px;
+  top: 13px;
+  color: var(--text-secondary);
+}
+.journey-card[open] > summary::before { content: "▾"; }
+.journey-card > summary { position: relative; padding-left: 28px; }
+.journey-title { font-weight: 600; font-size: 1.05rem; grid-column: 1; }
+.journey-route { grid-column: 1; }
+.journey-meta { grid-column: 1; font-size: 0.85rem; color: var(--text-secondary); }
+.journey-count { grid-column: 2; grid-row: 1 / span 3; align-self: center; font-size: 0.9rem; font-weight: 500; white-space: nowrap; }
+.journey-loose > summary { background: transparent; border-bottom: 1px dashed var(--border-gold, var(--glass-border)); }
+@media (max-width: 560px) {
+  .journey-card > summary { grid-template-columns: 1fr; }
+  .journey-count { grid-column: 1; grid-row: auto; }
+}

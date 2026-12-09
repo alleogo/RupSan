@@ -154,7 +154,16 @@ const NeedsDetails = ({ yatraId, items, onChanged, onEnter }) => {
         read += res.data.read; failed.push(...res.data.failed);
         if (!res.data.remaining || (!res.data.read && !res.data.failed.length)) break;
       }
-      setMessage(`Read ${read} ticket${read === 1 ? '' : 's'}.${failed.length ? ` ${failed.length} couldn't be downloaded; upload ${failed.length === 1 ? 'it' : 'them'} again or enter the details.` : ''}`);
+      // Pictures in the PDFs are read one at a time
+      let pictures = 0;
+      const sheet = await ticketSheetApi.get(yatraId);
+      for (const t of (sheet.data.needsDetails || []).filter(x => x.status === 'picture' && x.details?.pages?.length && !x.details.readError)) {
+        try {
+          const res = await ticketApi.readAgain(t._id, `Reading the picture on page ${t.details.pages.join(', ')}`);
+          if (res.data.ticket.details?.status !== 'picture') pictures++;
+        } catch { /* stays listed */ }
+      }
+      setMessage(`Read ${read} ticket${read === 1 ? '' : 's'}${pictures ? `, ${pictures} of them from pictures (check their names)` : ''}.${failed.length ? ` ${failed.length} couldn't be downloaded; upload ${failed.length === 1 ? 'it' : 'them'} again or enter the details.` : ''}`);
     } catch (err) {
       setMessage(err.response?.data?.message || 'Could not read the tickets.');
     } finally {

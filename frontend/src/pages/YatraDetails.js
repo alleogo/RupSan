@@ -12,6 +12,7 @@ import AddRegistrationModal from '../components/AddRegistrationModal';
 import TicketSheet from '../components/TicketSheet';
 import ServiceSheets from '../components/ServiceSheets';
 import TicketDetailsModal from '../components/TicketDetailsModal';
+import TicketJourneys from '../components/TicketJourneys';
 import YatraExpenses from '../components/YatraExpenses';
 import MoreMenu from '../components/MoreMenu';
 import ConfirmDelete from '../components/ConfirmDelete';
@@ -135,10 +136,32 @@ const YatraDetails = () => {
   const ticketReadNotice = (t) => {
     const d = t.details;
     if (d && d.trainNumber && d.passengers?.length) return `Read from the ${d.fromPicture ? 'picture in the PDF' : 'PDF'}: train ${d.trainNumber}, ${d.passengers.length} passenger${d.passengers.length === 1 ? '' : 's'}. They're on the Seat Allotment sheet.${d.fromPicture ? ' Check the names and seats, as pictures are read less reliably.' : ''}`;
-    if (d && d.status === 'picture') return "This ticket is a picture that couldn't be read. Use ⋯ › Ticket details to type it in.";
+    if (d && d.status === 'picture') return '';
     if (d && d.status === 'notPdf') return "This ticket isn't a PDF, so its seats couldn't be read. Use ⋯ › Ticket details to type them in.";
     return "Couldn't read the seats from this ticket. Use ⋯ › Ticket details to type them in.";
   };
+  // Tickets that are pictures in the PDF are read one at a time after the upload (each takes a few seconds)
+  const readPictures = async (list, notice) => {
+    const pending = list.filter(t => t.details?.status === 'picture' && t.details.pages?.length);
+    if (!pending.length) return;
+    let read = 0, failed = [], added = [];
+    for (const t of pending) {
+      try {
+        const res = await ticketApi.readAgain(t._id, `Reading the picture on page ${t.details.pages.join(', ')}`);
+        const fresh = [res.data.ticket, ...(res.data.added || [])];
+        added.push(...(res.data.added || []));
+        setTickets(all => [...all.filter(x => !fresh.some(f => f._id === x._id)), ...fresh]);
+        if (res.data.ticket.details?.status === 'picture') failed.push(t.details.pages[0]); else read++;
+      } catch (err) {
+        failed.push(t.details.pages[0]);
+      }
+    }
+    const parts = [notice];
+    if (read) parts.push(`${read === 1 ? 'One ticket was' : `${read} tickets were`} read from ${read === 1 ? 'a picture' : 'pictures'}: check the names and seats.`);
+    if (failed.length) parts.push(`${failed.length === 1 ? `The picture on page ${failed[0]}` : `The pictures on pages ${failed.join(', ')}`} couldn't be read: use ⋯ › Ticket details to type ${failed.length === 1 ? 'it' : 'them'} in.`);
+    setTicketNotice(parts.filter(Boolean).join(' '));
+  };
+
   const handleAddTicket = async (e) => {
     e.preventDefault();
     if (ticketSaving) return;
@@ -160,10 +183,12 @@ const YatraDetails = () => {
       const res = await ticketApi.add(formData); 
       if (res.data.success) {
         const added = res.data.tickets || [res.data.ticket];
-        setTickets([...tickets, ...added]);
-        setTicketNotice(added.length > 1 ? res.data.message : ticketReadNotice(res.data.ticket));
+        setTickets(list => [...list, ...added]);
+        const notice = added.length > 1 ? res.data.message : ticketReadNotice(res.data.ticket);
+        setTicketNotice(notice);
         setTicketModalOpen(false);
         setNewTicket({ name: '', from: '', to: '', paymentBy: '', ticketFile: null, ticketCancellationFile: null });
+        await readPictures(added, added.length > 1 ? res.data.message : '');
       }
     } catch (error) {
       alert(error.response?.data?.message || 'Failed to add ticket');
@@ -190,9 +215,10 @@ const YatraDetails = () => {
       const res = await ticketApi.update(editTicketData._id, formData);
       if (res.data.success) {
         const extra = (res.data.tickets || []).filter(t => t._id !== res.data.ticket._id);
-        setTickets([...tickets.map(t => t._id === res.data.ticket._id ? res.data.ticket : t), ...extra]);
+        setTickets(list => [...list.map(t => t._id === res.data.ticket._id ? res.data.ticket : t), ...extra]);
         if (editTicketData.newTicketFile) setTicketNotice(extra.length ? res.data.message : ticketReadNotice(res.data.ticket));
         setEditTicketModalOpen(false);
+        if (editTicketData.newTicketFile) await readPictures([res.data.ticket, ...extra], extra.length ? res.data.message : '');
       }
     } catch (error) {
       alert(error.response?.data?.message || 'Failed to update ticket');
@@ -545,57 +571,18 @@ const YatraDetails = () => {
                 </div>
                 {ticketNotice && <p role="status" style={{ fontSize: '0.9rem', marginBottom: '14px', color: 'var(--text-primary)' }}>{ticketNotice}</p>}
                 
-                {tickets.length > 0 ? (
-                  <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                    <thead>
-                      <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
-                        <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Name</th>
-                        <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>From - To</th>
-                        <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Train / Seats</th>
-                        <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Payment By</th>
-                        <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Files</th>
-                        <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tickets.map(ticket => (
-                        <tr key={ticket._id} style={{ borderBottom: '1px solid rgba(var(--tint-rgb),0.05)' }}>
-                          <td style={{ padding: '12px' }}>{ticket.name}</td>
-                          <td style={{ padding: '12px' }}>{ticket.from} ➔ {ticket.to}</td>
-                          <td style={{ padding: '12px', fontSize: '0.9rem' }}>
-                            {ticket.details?.trainNumber && ticket.details.passengers?.length ? (
-                              <>
-                                {ticket.details.trainNumber}{ticket.details.journeyDate ? ` · ${ticket.details.journeyDate}` : ''}
-                                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{ticket.details.passengers.length} passenger{ticket.details.passengers.length === 1 ? '' : 's'}{ticket.details.pnr ? ` · PNR ${ticket.details.pnr}` : ''}</div>
-                                {ticket.details.fromPicture && !ticket.details.editedAt && <div style={{ fontSize: '0.8rem', color: 'var(--accent-warning)' }}>Read from a picture: check names</div>}
-                              </>
-                            ) : (
-                              <span style={{ color: 'var(--accent-warning)' }}>{!ticket.details ? 'Not read yet' : ticket.details.status === 'picture' ? `Picture${ticket.details.pages?.length ? ` (page ${ticket.details.pages[0]})` : ''}: enter details` : 'Not read'}</span>
-                            )}
-                          </td>
-                          <td style={{ padding: '12px' }}>{ticket.paymentBy}</td>
-                          <td style={{ padding: '12px' }}>
-                            {ticket.ticketFile && <a href={getMediaUrl(ticket.ticketFile)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', marginRight: '12px' }}>Ticket 📎</a>}
-                            {ticket.ticketCancellationFile && <a href={getMediaUrl(ticket.ticketCancellationFile)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-warning)' }}>Cancel File 📎</a>}
-                          </td>
-                          <td style={{ padding: '12px' }}>
-                            {isYatraOwner && (
-                              <>
-                                <Button variant="default" style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem', marginRight: '6px' }} onClick={() => { setEditTicketData(ticket); setEditTicketModalOpen(true); }}>Edit</Button>
-                                <MoreMenu label="More ticket actions" items={[
-                                  { label: 'Ticket details…', onClick: () => setTicketDetailsFor(ticket) },
-                                  { label: 'Delete ticket', danger: true, onClick: () => setTicketToDelete(ticket) }
-                                ]} />
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table></div>
-                ) : (
-                  <p style={{ color: 'var(--text-secondary)' }}>No tickets added yet.</p>
-                )}
+                <TicketJourneys tickets={tickets} canEdit={isYatraOwner}
+                  onEdit={(t) => { setEditTicketData(t); setEditTicketModalOpen(true); }}
+                  onDetails={setTicketDetailsFor}
+                  onDelete={setTicketToDelete}
+                  onRead={async (t) => {
+                    try {
+                      const res = await ticketApi.readAgain(t._id, t.details?.status === 'picture' ? `Reading the picture on page ${(t.details.pages || []).join(', ')}` : undefined);
+                      const fresh = [res.data.ticket, ...(res.data.added || [])];
+                      setTickets(all => [...all.filter(x => !fresh.some(f => f._id === x._id)), ...fresh]);
+                      setTicketNotice(res.data.message);
+                    } catch (err) { alert(err.response?.data?.message || 'Could not read the ticket.'); }
+                  }} />
               </div>
             )}
 

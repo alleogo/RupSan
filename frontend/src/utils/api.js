@@ -23,6 +23,23 @@ api.interceptors.request.use(
   }
 );
 
+// Files are sent through the hosting provider (Vercel), which refuses requests over about 4.5 MB
+// before they reach the app. Say so plainly instead of failing with an unclear error.
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+const uploadSize = (data) => (typeof FormData !== 'undefined' && data instanceof FormData
+  ? [...data.values()].reduce((n, v) => n + (typeof Blob !== 'undefined' && v instanceof Blob ? v.size : 0), 0)
+  : 0);
+api.interceptors.request.use((config) => {
+  if (uploadSize(config.data) > MAX_UPLOAD_BYTES) {
+    const mb = (uploadSize(config.data) / 1024 / 1024).toFixed(1);
+    return Promise.reject(Object.assign(new Error('Upload too large'), {
+      config,
+      response: { status: 413, data: { success: false, message: `The file${config.data.getAll && [...config.data.values()].filter(v => v instanceof Blob).length > 1 ? 's are' : ' is'} ${mb} MB; uploads can be up to 4 MB. For a PDF, try "Save as PDF" again or a PDF compressor; for a photo, a smaller size.` } }
+    }));
+  }
+  return config;
+});
+
 // The processing pop-up: requests that change something say what's happening while they run,
 // with upload progress for files
 api.interceptors.request.use((config) => {
@@ -42,7 +59,21 @@ api.interceptors.request.use((config) => {
 });
 api.interceptors.response.use(
   (response) => { if (response.config && response.config.taskId) endTask(response.config.taskId); return response; },
-  (error) => { if (error.config && error.config.taskId) endTask(error.config.taskId); return Promise.reject(error); }
+  (error) => {
+    if (error.config && error.config.taskId) endTask(error.config.taskId);
+    // Errors from the hosting provider (not the app) aren't JSON: give them a readable message
+    const res = error.response;
+    if (res && (!res.data || typeof res.data !== 'object' || !res.data.message)) {
+      const message = res.status === 504 ? 'The server took too long to answer, so this was stopped. Please try again.'
+        : res.status === 413 ? 'The upload is too large. Uploads can be up to 4 MB.'
+        : res.status >= 500 ? `Something went wrong on the server (error ${res.status}). Please try again.`
+        : null;
+      if (message) res.data = { success: false, message };
+    } else if (!res && error.code !== 'ERR_CANCELED') {
+      error.response = { status: 0, data: { success: false, message: "Couldn't reach the server. Check your internet connection and try again." } };
+    }
+    return Promise.reject(error);
+  }
 );
 
 export const authApi = {
@@ -137,7 +168,7 @@ export const ticketApi = {
   add: (data) => api.post('/ticket/add', data),
   update: (id, data) => api.put(`/ticket/${id}`, data),
   delete: (id) => api.delete(`/ticket/${id}`),
-  readAgain: (id) => api.post(`/ticket/${id}/read`),             // read the ticket PDF again
+  readAgain: (id, label) => api.post(`/ticket/${id}/read`, null, label ? { processing: label } : undefined), // read the ticket PDF again
   readNew: (yatraId) => api.post(`/ticket/read-new/${yatraId}`),  // read tickets uploaded before PDFs were read
   updateDetails: (id, details) => api.put(`/ticket/${id}/details`, details)
 };

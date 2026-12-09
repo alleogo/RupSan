@@ -1,4 +1,3 @@
-const os = require("os");
 const path = require("path");
 
 // Reads the text of a ticket that is a picture inside a PDF (a scan or a phone screenshot pasted in),
@@ -16,7 +15,11 @@ const ENGINE_FILES = [
     path.join(__dirname, "../node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm"),
     path.join(__dirname, "../node_modules/tesseract.js-core/tesseract-core-lstm.wasm")
 ];
-const engineShipped = () => ENGINE_FILES.some(f => { try { return require("fs").statSync(f).isFile(); } catch { return false; } });
+// English language data, shipped with the app (no download at run time)
+const LANG_DIR = path.join(__dirname, "../node_modules/@tesseract.js-data/eng/4.0.0_best_int");
+const LANG_FILE = path.join(__dirname, "../node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz");
+const exists = (f) => { try { return require("fs").statSync(f).isFile(); } catch { return false; } };
+const engineShipped = () => ENGINE_FILES.some(exists) && exists(LANG_FILE);
 
 let workerPromise = null;
 let idleTimer = null;
@@ -25,7 +28,9 @@ const getWorker = () => {
         if (!engineShipped()) console.warn("[ticketOcr] OCR engine files not found next to the code; reading pictures may fail");
         const { createWorker } = require("tesseract.js");
         workerPromise = createWorker("eng", 1, {
-            cachePath: path.join(os.tmpdir(), "tesseract-cache"),
+            langPath: LANG_DIR,
+            cacheMethod: "none",
+            gzip: true,
             errorHandler: (err) => console.error("[ticketOcr]", err)
         }).catch(err => { workerPromise = null; throw err; });
     }
@@ -45,7 +50,7 @@ const releaseLater = () => {
 
 // A pdf.js image ({ width, height, kind, data }) -> grey levels, enlarged, as a PGM file Tesseract can read
 // kind: 1 = 1 bit per pixel, 2 = RGB, 3 = RGBA
-const toPgm = (img) => {
+const toPgm = (img, heightRatio = Infinity) => {
     const { width, height, kind, data } = img;
     const grey = new Uint8Array(width * height);
     if (kind === 1) {
@@ -57,7 +62,8 @@ const toPgm = (img) => {
     }
     const scale = Math.min(4, Math.max(1, TARGET_WIDTH / width));
     const W = Math.round(width * scale);
-    const H = Math.min(Math.round(height * scale), Math.floor(MAX_PIXELS / W));   // tickets start at the top
+    // Tickets start at the top: read a band of the given height (relative to the width), within the pixel limit
+    const H = Math.min(Math.round(height * scale), Math.floor(MAX_PIXELS / W), Math.round(W * heightRatio));
     const out = Buffer.alloc(W * H);
     for (let y = 0; y < H; y++) {
         const sy = Math.min(height - 1, y / scale), y0 = Math.floor(sy), y1 = Math.min(height - 1, y0 + 1), fy = sy - y0;
@@ -77,7 +83,7 @@ const fixText = (t) => t
     .replace(/\((?:25|2\$|Z5|ZS)\)/g, "(2S)")
     .replace(/\((?:5L|S1|SI)\)/g, "(SL)")
     .replace(/\((?:IA|lA)\)/g, "(1A)")
-    .replace(/\b[O0GC]NF\s*\/\s*/g, "CNF/")                  // "ONF/D2/29"
+    .replace(/\b[O0GC]N[FEP]\s*\/\s*/g, "CNF/")              // "ONF/D2/29", "CNE/D2/34"
     .replace(/\b(CNF|RAC)\s*\/\s*/g, "$1/")
     .replace(/([A-Z])[!|]+(?=\s|$)/g, "$1")                  // "INDRAYANI! EXP"
     .replace(/^(\d{1,2})[S§$]?\.$/, "$1.")                  // row number "5S."
@@ -112,11 +118,15 @@ const toLines = (page, ocrLines, width) => {
 };
 
 // Read the text of one picture. Returns the reader's lines.
-const readPicture = async (img, page) => {
-    const pgm = toPgm(img);
+// part "top": only a band at the top (where an e-ticket's journey and passengers are), which is quick;
+// part "all": as much of the picture as the pixel limit allows.
+const readPicture = async (img, page, part = "top") => {
+    const started = Date.now();
+    const pgm = toPgm(img, part === "top" ? 0.9 : Infinity);
     const worker = await getWorker();
     try {
         const { data } = await worker.recognize(pgm.file);
+        console.log(`[ticketOcr] page ${page} (${part}, ${pgm.width}x${pgm.height}) read in ${Date.now() - started} ms`);
         return toLines(page, data.lines || [], pgm.width);
     } finally {
         releaseLater();

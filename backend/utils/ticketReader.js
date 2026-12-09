@@ -377,13 +377,14 @@ const finish = (d, pages, extra = {}) => {
 
 // Read every ticket in a PDF. Never throws for a bad PDF; reports it instead.
 // Returns { tickets: [details], pictures: [page numbers of pictures that couldn't be read], pageCount }.
-// Pictures (scans, screenshots pasted into the PDF) are read with OCR unless { ocr: false }.
+// Pictures (scans, screenshots pasted into the PDF) are read with OCR: { ocr: true } all of them,
+// { ocr: [page numbers] } only those, { ocr: false } none (they're returned in `pictures` to read later).
 const readTickets = async (data, { ocr = true } = {}) => {
     const now = new Date();
     if (!data || data.length < 5 || data.slice(0, 5).toString() !== "%PDF-") return { tickets: [{ status: "notPdf", passengers: [], readAt: now }], pictures: [], pageCount: 0 };
     let pdf;
     try {
-        pdf = await readPdf(data, { withImages: ocr });
+        pdf = await readPdf(data, { withImages: Boolean(ocr) && !(Array.isArray(ocr) && !ocr.length) });
     } catch (err) {
         console.error(`[ticketReader] Could not read the PDF: ${err.message}`);
         return { tickets: [{ status: "unread", passengers: [], readAt: now, readError: String(err.message).slice(0, 300) }], pictures: [], pageCount: 0 };
@@ -392,10 +393,16 @@ const readTickets = async (data, { ocr = true } = {}) => {
     const pictures = [];
     for (const pic of pdf.pictures) {
         let d = null;
-        if (ocr && pic.images.length) {
+        const wanted = ocr === true || (Array.isArray(ocr) && ocr.includes(pic.page));
+        if (wanted && pic.images.length) {
             try {
                 const { readPicture } = require("./ticketOcr");
-                d = readFromLines(await readPicture(pic.images[0], pic.page));
+                // The top of the picture first (quick); all of it only if the passengers weren't there
+                d = readFromLines(await readPicture(pic.images[0], pic.page, "top"));
+                if (!(d.pnr && d.passengers.length)) {
+                    const whole = readFromLines(await readPicture(pic.images[0], pic.page, "all"));
+                    if (whole.passengers.length >= d.passengers.length) d = whole;
+                }
             } catch (err) {
                 console.error(`[ticketReader] Could not read the picture on page ${pic.page}: ${err.message}`);
             }
@@ -410,7 +417,8 @@ const readTickets = async (data, { ocr = true } = {}) => {
     const useful = unique.filter(t => t.status !== "unread");
     if (!useful.length) {
         const status = pictures.length && !pdf.lines.length ? "picture" : "unread";
-        return { tickets: [{ status, passengers: [], readAt: now }], pictures: [], pageCount: pdf.pageCount };
+        const triedPictures = status === "picture" && Boolean(ocr);
+        return { tickets: [{ status, passengers: [], readAt: now, pages: pictures.length ? pictures : undefined, ...(triedPictures ? { readError: "Couldn't read the picture" } : {}) }], pictures: [], pageCount: pdf.pageCount };
     }
     return { tickets: useful, pictures, pageCount: pdf.pageCount };
 };

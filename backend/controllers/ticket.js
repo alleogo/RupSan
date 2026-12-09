@@ -31,13 +31,20 @@ const storable = (d) => d || undefined;
 // One PDF can hold many tickets (one PNR after another, sometimes as pictures). Each becomes its own
 // ticket in the yatra, sharing the file, so each has its own journey sheet rows and details.
 
-// Which of the tickets read from a file is this ticket: same PNR, else same page, else the first
-const pickFor = (old, tickets) => {
-    if (!old) return 0;
+// Which of the tickets read from a file is this ticket: same PNR, else same page, else `fallback`
+// (the first, or -1 for "none of them")
+const pickFor = (old, tickets, fallback = 0) => {
+    if (!old || (!old.pnr && !(old.pages && old.pages.length))) return 0;
     let i = old.pnr ? tickets.findIndex(t => t.pnr === old.pnr) : -1;
-    if (i < 0 && old.pages && old.pages.length) i = tickets.findIndex(t => t.pages && t.pages[0] === old.pages[0]);
-    return i < 0 ? 0 : i;
+    if (i < 0 && old.pages && old.pages.length) i = tickets.findIndex(t => t.pages && old.pages.includes(t.pages[0]));
+    return i < 0 ? fallback : i;
 };
+
+// Pictures are read one ticket at a time (each in its own request, as reading one takes a few seconds):
+// a ticket that is a picture reads its own page(s); others don't read pictures
+const PENDING = "…";   // From/To of a picture ticket until it has been read
+const isPicture = (d) => Boolean(d && (d.status === "picture" || d.fromPicture) && d.pages && d.pages.length);
+const ocrFor = (ticket) => (isPicture(ticket.details) ? ticket.details.pages : false);
 
 // A picture page that couldn't be read: listed so a manager can type its details in
 const pictureTicket = (page) => ({ status: "picture", passengers: [], pages: [page], readAt: new Date() });
@@ -72,7 +79,7 @@ const addSiblings = async (ticket, reading, used) => {
 };
 
 // "Read 3 tickets from this PDF (PNRs …). Page 5 is a picture that couldn't be read: enter its details."
-const readingSummary = (tickets) => {
+const readingSummary = (tickets, { picturesPending = false } = {}) => {
     const read = tickets.filter(t => t.details && t.details.pnr && t.details.status !== "picture");
     const pictures = tickets.filter(t => t.details && t.details.status === "picture");
     const fromPictures = tickets.filter(t => t.details && t.details.fromPicture);
@@ -81,7 +88,7 @@ const readingSummary = (tickets) => {
     if (fromPictures.length) parts.push(`${fromPictures.length === 1 ? "One ticket was" : `${fromPictures.length} tickets were`} read from a picture, so check the names and seats.`);
     const pageOf = (t) => (t.details.pages && t.details.pages.length ? t.details.pages[0] : null);
     const pages = pictures.map(pageOf).filter(Boolean);
-    if (pictures.length) {
+    if (pictures.length && !picturesPending) {
         const what = pages.length !== pictures.length ? (pictures.length === 1 ? "This ticket is a picture that" : `${pictures.length} tickets are pictures that`)
             : pages.length === 1 ? `Page ${pages[0]} is a picture that` : `Pages ${pages.join(", ")} are pictures that`;
         parts.push(`${what} couldn't be read: enter ${pictures.length === 1 ? "its" : "their"} details on the Seat Allotment tab.`);
@@ -103,7 +110,8 @@ exports.addTicket = async (req, res) => {
         if (!(await loadManageableYatra(req, res, yatraId))) return;
 
         // Read the journey and seats from the PDF (every ticket in it); From/To can come from it
-        const reading = await readTicketsFile(req.files.ticketFile);
+        // Text tickets are read now; pictures afterwards, one by one (POST /ticket/:id/read)
+        const reading = await readTicketsFile(req.files.ticketFile, { ocr: false });
         // Tickets already in the yatra (the same PDF uploaded again) aren't added twice
         const have = new Set((await Ticket.find({ yatra: yatraId, "details.pnr": { $in: reading.tickets.map(t => t.pnr).filter(Boolean) } }).select("details.pnr")).map(t => t.details.pnr));
         if (have.size) {
@@ -114,8 +122,13 @@ exports.addTicket = async (req, res) => {
         const details = reading.tickets[0];
         from = String(from || "").trim() || (details && details.from ? details.from.name : "");
         to = String(to || "").trim() || (details && details.to ? details.to.name : "");
+        // A picture is read right after the upload; its From/To are filled in then
+        if (details && details.status === "picture" && details.pages && details.pages.length) {
+            from = from || PENDING;
+            to = to || PENDING;
+        }
         if (!from || !to) {
-            const why = details && details.status === "picture" ? "This ticket is a picture that couldn't be read." : "Couldn't read From and To from the ticket.";
+            const why = details && details.status === "picture" ? "This ticket is a picture, so From and To can't be read before it's uploaded." : "Couldn't read From and To from the ticket.";
             return res.status(400).json({ success: false, message: `${why} Please type From and To in.` });
         }
 
@@ -139,7 +152,7 @@ exports.addTicket = async (req, res) => {
 
         const added = await addSiblings(ticket, reading, 0);
         const tickets = [ticket, ...added];
-        return res.status(201).json({ success: true, message: readingSummary(tickets) || "Ticket added successfully", ticket, tickets });
+        return res.status(201).json({ success: true, message: readingSummary(tickets, { picturesPending: true }) || "Ticket added successfully", ticket, tickets });
     } catch (error) {
         return fail(res, error);
     }
@@ -176,7 +189,7 @@ exports.updateTicket = async (req, res) => {
 
         let reading = null, used = 0;
         if (req.files && req.files.ticketFile) {
-            reading = await readTicketsFile(req.files.ticketFile);
+            reading = await readTicketsFile(req.files.ticketFile, { ocr: false });
             used = pickFor(ticket.details, reading.tickets);
             const result = await uploadImageToCloudinary(req.files.ticketFile, `${process.env.FOLDER_NAME}/tickets`);
             ticket.ticketFile = result.secure_url;
@@ -191,7 +204,7 @@ exports.updateTicket = async (req, res) => {
         await ticket.save();
         const added = reading ? await addSiblings(ticket, reading, used) : [];
         const tickets = [ticket, ...added];
-        return res.status(200).json({ success: true, message: (added.length && readingSummary(tickets)) || "Ticket updated successfully", ticket, tickets });
+        return res.status(200).json({ success: true, message: (added.length && readingSummary(tickets, { picturesPending: true })) || "Ticket updated successfully", ticket, tickets });
     } catch (error) {
         return fail(res, error);
     }
@@ -255,9 +268,19 @@ const fetchTicketFile = async (fileUrl) => {
 // Read a stored ticket's file again. Other tickets found in the same file are added. Returns the added ones.
 const readStoredTicket = async (ticket) => {
     const data = await fetchTicketFile(ticket.ticketFile);
-    const reading = await readTickets(data);
-    const used = pickFor(ticket.details, reading.tickets);
-    ticket.details = storable(keepAllotments(ticket.details, reading.tickets[used]));
+    const reading = await readTickets(data, { ocr: ocrFor(ticket) });
+    const used = pickFor(ticket.details, reading.tickets, -1);
+    if (used < 0) {
+        // This ticket's page wasn't read this time (a picture OCR couldn't make out): keep it as it is
+        ticket.details = { ...(ticket.details ? ticket.details.toObject() : {}), status: (ticket.details && ticket.details.status) || "unread", readAt: new Date(), readError: "Couldn't read this page" };
+    } else {
+        const wasPicture = isPicture(ticket.details) || ticket.from === PENDING;
+        ticket.details = storable(keepAllotments(ticket.details, reading.tickets[used]));
+        // A picture ticket's From/To come from what was read on it
+        const d = reading.tickets[used];
+        if (wasPicture && d.from && d.from.name) ticket.from = d.from.name;
+        if (wasPicture && d.to && d.to.name) ticket.to = d.to.name;
+    }
     await ticket.save();
     return addSiblings(ticket, reading, used);
 };
