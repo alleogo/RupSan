@@ -60,9 +60,7 @@ const TicketRow = ({ ticket, canEdit, onEdit, onDetails, onDelete, onRead, inJou
   return (
     <tr style={{ borderBottom: '1px solid rgba(var(--tint-rgb),0.05)', verticalAlign: 'top' }}>
       <td style={{ padding: '10px 12px' }}>
-        {d.pnr ? <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{d.pnr}</strong> : <span style={{ color: 'var(--text-secondary)' }}>—</span>}
-        {d.pages?.length > 0 && <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>page {d.pages.join(', ')} of the PDF</div>}
-      </td>
+        {d.pnr ? <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{d.pnr}</strong> : <span style={{ color: 'var(--text-secondary)' }}>—</span>}      </td>
       <td style={{ padding: '10px 12px' }}>
         {inJourney ? (
           <>
