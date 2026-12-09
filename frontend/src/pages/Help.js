@@ -61,7 +61,7 @@ const FAQS = [
     <li>Type your name in the search box. <strong>Allotted to</strong> shows whose seat it is; the coach, seat and berth are in the next columns.</li>
   </ol> },
   { g: 'participant', q: "Where's the plan for each day?", a: <p>Open the <strong>Seat Allotment &amp; Itinerary</strong> tab and choose <strong>Itinerary</strong>. It lists each day of the yatra: the trains (with departure and arrival times, taken from the tickets) and whatever else the managers have planned, such as stays and darshan.</p> },
-  { g: 'participant', q: 'Which service am I doing?', a: <p>Open the <strong>Services</strong> tab on the yatra. The services you're allotted to are listed at the top; pick a service to read its description and see who else is on it.</p> },
+  { g: 'participant', q: 'Which service am I doing?', a: <p>Open the <strong>Services</strong> tab on the yatra. It's one table: each service with the devotees on it and its details. Your name is highlighted, and the services you're on are listed at the top. Click a service to see its own sheet.</p> },
   { g: 'participant', q: 'I paid for something during the yatra. How do I get it back?', a: <>
     <p>Open the <strong>Expense Requests</strong> tab on the yatra and add a request with the amount, a category and, ideally, a photo or PDF of the receipt. Your request then goes through these stages:</p>
     <ul>
@@ -120,7 +120,7 @@ const FAQS = [
     <p>For everything else (stays, darshan, sightseeing, meals) press <strong>+ Add to itinerary</strong> and give the date, an optional time, what happens and where. The itinerary is grouped by day (Day 1 is the yatra's start date), can be downloaded as CSV, and is included in the share link.</p>
   </> },
   { g: 'manager', q: 'How do I allot services?', a: <>
-    <p>Open the <strong>Services</strong> tab and press <strong>+ Add service</strong>. Give it a name (for example <em>Kitchen seva</em>) and a description of what it involves. Each service is its own sheet, chosen from the <strong>Service</strong> list. <strong>All services – overview</strong> shows them all at once.</p>
+    <p>Open the <strong>Services</strong> tab and press <strong>+ Add service</strong>. Give it a name (for example <em>Kitchen seva</em>) and its details. All services show in one table, like a spreadsheet: Service, Devotee 1, Devotee 2 and so on, then Details. Press <strong>+ Add</strong> in a row, or use its ⋯ menu, to add people, edit or delete it. Click a service's name to open its own sheet, where you can write notes and remove people.</p>
     <ul>
       <li><strong>+ Add people</strong>: tick people from the Registrations Log, or type other names (one per line). Any number of people can be on a service, and a person can be on several.</li>
       <li>Click a <strong>Note</strong> to write one for that person. Tick several people, or Shift-click a range, to give them all the same note or remove them.</li>

@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Button from './Button';
+import MoreMenu from './MoreMenu';
 import { serviceApi } from '../utils/api';
 
-// Services allotment for a yatra. Each service (added by hand, with a description) is its own sheet,
-// picked from a drop-down, listing the people allotted to it. Any number of people can be allotted.
+// Services allotment for a yatra, shown as one table like a spreadsheet: a row per service, then
+// Devotee 1, Devotee 2, … (as many columns as the biggest service needs), then its details.
+// Clicking a service opens its own sheet listing the people allotted to it, with notes. Any number of people can be allotted.
 // Managers add services and people (enrolled people from a list, anyone else by name) and write notes;
 // approved participants view it, with their own services shown first.
 
@@ -251,13 +253,72 @@ const PeopleGrid = ({ service, canEdit, me, onNotes, onRemove, onAddClick }) => 
   );
 };
 
+const devoteeColumns = (services) => Math.max(2, ...services.map(s => s.people.length));
+
+// All services in one table: Service | Devotee 1 | Devotee 2 | … | Details
+const ServicesTable = ({ services, canEdit, me, onOpen, onAdd, onEdit, onDelete }) => {
+  const cols = devoteeColumns(services);
+  return (
+    <div className="table-scroll" style={{ overflowX: 'auto' }}>
+      <table className="svc-table">
+        <thead>
+          <tr>
+            <th scope="col">Service</th>
+            {Array.from({ length: cols }, (_, i) => <th key={i} scope="col">Devotee {i + 1}</th>)}
+            <th scope="col" className="svc-details">Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {services.map(s => (
+            <tr key={s._id}>
+              <th scope="row" className="svc-name">
+                <div className="svc-name-in">
+                  <button type="button" onClick={() => onOpen(s._id)} title="Open this service's sheet">{s.name}</button>
+                  {canEdit && (
+                    <MoreMenu label={`More actions for ${s.name}`} items={[
+                      { label: 'Add people…', onClick: () => onAdd(s._id) },
+                      { label: 'Open sheet (notes, remove people)', onClick: () => onOpen(s._id) },
+                      { label: 'Edit name and details…', onClick: () => onEdit(s) },
+                      { label: 'Delete service', danger: true, onClick: () => onDelete(s) }
+                    ]} />
+                  )}
+                </div>
+              </th>
+              {Array.from({ length: cols }, (_, i) => {
+                const p = s.people[i];
+                if (!p) {
+                  return (
+                    <td key={i} className="svc-empty">
+                      {canEdit && i === s.people.length
+                        ? <button type="button" className="svc-add" onClick={() => onAdd(s._id)} aria-label={`Add people to ${s.name}`}>+ Add</button>
+                        : '-'}
+                    </td>
+                  );
+                }
+                const mine = me && String(p.user) === String(me);
+                return (
+                  <td key={p._id} className={mine ? 'mine' : undefined} title={p.note || undefined}>
+                    {p.name}{mine && <span className="svc-you"> (you)</span>}
+                    {p.note && <div className="svc-note">{p.note}</div>}
+                  </td>
+                );
+              })}
+              <td className="svc-details">{s.description}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
 const ServiceSheets = ({ yatraId, yatraTitle, me }) => {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
-  const [chosen, setChosen] = useState(() => { try { return localStorage.getItem(`service:${yatraId}`) || ''; } catch { return ''; } });
+  const [chosen, setChosen] = useState(ALL);        // ALL = the table of all services, else one service's sheet
   const [form, setForm] = useState(null);           // 'new' | service being edited | null
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(null);      // id of the service people are being added to
 
   const load = useCallback(() => serviceApi.list(yatraId)
     .then(res => { setData(res.data); setError(''); })
@@ -273,9 +334,10 @@ const ServiceSheets = ({ yatraId, yatraTitle, me }) => {
   if (!data) return <p>Loading…</p>;
   const can = data.can || {};
   const services = data.services;
-  const choose = (id) => { setChosen(id); try { localStorage.setItem(`service:${yatraId}`, id); } catch { /* fine */ } };
-  const service = chosen === ALL ? null : services.find(s => s._id === chosen) || (services.length ? services[0] : null);
-  const showAll = chosen === ALL && services.length > 0;
+  const choose = setChosen;
+  const service = chosen === ALL ? null : services.find(s => s._id === chosen) || null;
+  const showAll = !service && services.length > 0;
+  const addingTo = adding && services.find(s => s._id === adding);
   const myServices = me ? services.filter(s => s.people.some(p => String(p.user) === String(me))) : [];
 
   const replace = (svc) => setData(d => ({ ...d, services: d.services.map(s => (s._id === svc._id ? svc : s)) }));
@@ -298,7 +360,6 @@ const ServiceSheets = ({ yatraId, yatraTitle, me }) => {
     if (form === 'new') {
       const res = await serviceApi.add(yatraId, fields);
       setData(d => ({ ...d, services: [...d.services, res.data.service] }));
-      choose(res.data.service._id);
     } else {
       const res = await serviceApi.update(yatraId, form._id, fields);
       replace(res.data.service);
@@ -312,6 +373,7 @@ const ServiceSheets = ({ yatraId, yatraTitle, me }) => {
     try {
       await serviceApi.remove(yatraId, svc._id);
       setData(d => ({ ...d, services: d.services.filter(s => s._id !== svc._id) }));
+      choose(ALL);
       setStatus('Service deleted');
     } catch (err) { alert(err.response?.data?.message || 'Could not delete the service.'); }
   };
@@ -321,9 +383,15 @@ const ServiceSheets = ({ yatraId, yatraTitle, me }) => {
   };
 
   const downloadCsv = () => {
-    const list = showAll ? services : [service];
-    const lines = [['Service', 'Description', 'Name', 'Centre', 'Note'].map(csvCell).join(',')];
-    list.forEach(s => (s.people.length ? s.people : [{}]).forEach(p => lines.push([s.name, s.description, p.name, p.centre, p.note].map(csvCell).join(','))));
+    let lines;
+    if (showAll) {
+      const cols = devoteeColumns(services);
+      lines = [['Service', ...Array.from({ length: cols }, (_, i) => `Devotee ${i + 1}`), 'Details'].map(csvCell).join(',')];
+      services.forEach(s => lines.push([s.name, ...Array.from({ length: cols }, (_, i) => s.people[i]?.name || '-'), s.description].map(csvCell).join(',')));
+    } else {
+      lines = [['Service', 'Description', 'Name', 'Centre', 'Note'].map(csvCell).join(',')];
+      (service.people.length ? service.people : [{}]).forEach(p => lines.push([service.name, service.description, p.name, p.centre, p.note].map(csvCell).join(',')));
+    }
     saveCsv(lines, `${fileName(yatraTitle) || 'Yatra'} - ${showAll ? 'services' : fileName(service.name) || 'service'}.csv`);
   };
 
@@ -350,38 +418,24 @@ const ServiceSheets = ({ yatraId, yatraTitle, me }) => {
       ) : (
         <>
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '14px' }}>
-            <label htmlFor="service-pick" style={{ fontWeight: 600 }}>Service</label>
-            <select id="service-pick" className="input-field" value={showAll ? ALL : service._id} onChange={e => choose(e.target.value)} style={{ width: 'auto', minWidth: '220px', maxWidth: '100%', flex: '0 1 auto' }}>
-              {services.map(s => <option key={s._id} value={s._id}>{s.name} ({s.people.length})</option>)}
-              <option value={ALL}>All services – overview</option>
-            </select>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{services.length} service{services.length === 1 ? '' : 's'}</span>
+            {showAll ? (
+              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{services.length} service{services.length === 1 ? '' : 's'}{can.edit ? ' · click a service to open its sheet, with notes' : ''}</span>
+            ) : (
+              <>
+                <Button variant="default" style={{ width: 'auto' }} onClick={() => choose(ALL)}>← All services</Button>
+                <select id="service-pick" aria-label="Service" className="input-field" value={service._id} onChange={e => choose(e.target.value)} style={{ width: 'auto', minWidth: '200px', maxWidth: '100%', flex: '0 1 auto' }}>
+                  {services.map(s => <option key={s._id} value={s._id}>{s.name} ({s.people.length})</option>)}
+                </select>
+              </>
+            )}
             <span style={{ flex: 1 }} />
             <Button variant="default" style={{ width: 'auto' }} onClick={downloadCsv}>⬇ CSV</Button>
           </div>
 
           {showAll ? (
-            <div className="table-scroll" style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
-                    {['Service', 'Description', 'People', 'Allotted'].map(h => <th key={h} scope="col" style={{ padding: '8px 10px', color: 'var(--text-secondary)' }}>{h}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {services.map(s => (
-                    <tr key={s._id} style={{ borderBottom: '1px solid var(--border-color)', verticalAlign: 'top' }}>
-                      <td style={{ padding: '8px 10px' }}>
-                        <button type="button" onClick={() => choose(s._id)} style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', fontWeight: 600, color: 'var(--accent-primary)', cursor: 'pointer', textAlign: 'left' }}>{s.name}</button>
-                      </td>
-                      <td style={{ padding: '8px 10px', fontSize: '0.9rem', whiteSpace: 'pre-wrap', maxWidth: '360px' }}>{s.description}</td>
-                      <td style={{ padding: '8px 10px', fontVariantNumeric: 'tabular-nums' }}>{s.people.length}</td>
-                      <td style={{ padding: '8px 10px', fontSize: '0.9rem' }}>{s.people.map(p => p.name).join(', ')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ServicesTable services={services} canEdit={can.edit} me={me} onOpen={choose}
+              onAdd={setAdding}
+              onEdit={setForm} onDelete={deleteService} />
           ) : (
             <>
               <section aria-label="Service info" style={{ background: 'var(--inset-bg)', borderRadius: '10px', padding: '14px 16px', marginBottom: '16px' }}>
@@ -405,7 +459,7 @@ const ServiceSheets = ({ yatraId, yatraTitle, me }) => {
                 </div>
               </section>
               <PeopleGrid service={service} canEdit={can.edit} me={me}
-                onAddClick={() => setAdding(true)}
+                onAddClick={() => setAdding(service._id)}
                 onNotes={(notes) => run(() => serviceApi.setNotes(yatraId, service._id, notes))}
                 onRemove={removePeople} />
             </>
@@ -414,13 +468,13 @@ const ServiceSheets = ({ yatraId, yatraTitle, me }) => {
       )}
 
       {form && <ServiceForm initial={form === 'new' ? null : form} onSave={saveService} onClose={() => setForm(null)} />}
-      {adding && service && (
-        <AddPeople service={service} enrolled={data.enrolled || []} onClose={() => setAdding(false)}
+      {addingTo && (
+        <AddPeople service={addingTo} enrolled={data.enrolled || []} onClose={() => setAdding(null)}
           onAdd={async (people) => {
-            const res = await serviceApi.addPeople(yatraId, service._id, people);
+            const res = await serviceApi.addPeople(yatraId, addingTo._id, people);
             replace(res.data.service);
             setStatus(res.data.message);
-            setAdding(false);
+            setAdding(null);
           }} />
       )}
     </div>
