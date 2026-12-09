@@ -67,7 +67,7 @@ const TicketRow = ({ ticket, canEdit, onEdit, onDetails, onDelete, onRead, inJou
         {inJourney ? (
           <>
             {n} passenger{n === 1 ? '' : 's'}
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{d.passengers.map(p => p.name).filter(Boolean).slice(0, 4).join(', ')}{n > 4 ? ` +${n - 4}` : ''}</div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{d.passengers.map(p => p.name).find(Boolean) || ''}{n > 1 ? ` +${n - 1}` : ''}</div>
             {d.fromPicture && !d.editedAt && <div style={{ fontSize: '0.8rem', color: 'var(--accent-warning)' }}>Read from a picture: check names</div>}
           </>
         ) : (
