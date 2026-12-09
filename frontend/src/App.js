@@ -18,6 +18,7 @@ import Help from './pages/Help';
 import ForgotPassword from './pages/ForgotPassword';
 import { AuthProvider, AuthContext } from './context/AuthContext';
 import BackgroundDesign from './components/BackgroundDesign';
+import ProcessingPopup from './components/ProcessingPopup';
 import './index.css';
 
 const AppContent = () => {
@@ -55,6 +56,7 @@ const AppContent = () => {
         </Routes>
       </main>
       </div>
+      <ProcessingPopup />
     </div>
   );
 };

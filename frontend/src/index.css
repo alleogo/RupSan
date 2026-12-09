@@ -1350,3 +1350,55 @@ p {
 .help-answer ul { padding-left: 22px; }
 .help-answer li + li { margin-top: 4px; }
 .help-answer a { color: var(--accent-primary); }
+
+/* Processing pop-up (uploading, reading tickets, saving…) */
+.processing-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(2px);
+  cursor: progress;
+}
+.processing-box {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  max-width: 380px;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg, 12px);
+  background: var(--bg-secondary);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  color: var(--text-primary);
+}
+.processing-spinner {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--accent-primary) 25%, transparent);
+  border-top-color: var(--accent-primary);
+  animation: processing-spin 0.8s linear infinite;
+}
+.processing-bar {
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+}
+.processing-bar > div {
+  height: 100%;
+  background: var(--accent-primary);
+  transition: width 0.2s ease;
+}
+@keyframes processing-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .processing-spinner { animation-duration: 2.4s; }
+}

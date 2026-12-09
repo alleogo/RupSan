@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { describeRequest, startTask, updateTask, endTask } from './processing';
 
 // In production the backend is served from the same domain under /api (see vercel.json);
 // in local dev it runs on port 4000. REACT_APP_API_URL overrides both.
@@ -20,6 +21,28 @@ api.interceptors.request.use(
   (error) => {
     return Promise.reject(error);
   }
+);
+
+// The processing pop-up: requests that change something say what's happening while they run,
+// with upload progress for files
+api.interceptors.request.use((config) => {
+  const what = describeRequest(config);
+  if (what) {
+    const id = startTask(what);
+    config.taskId = id;
+    if (what.upload) {
+      const own = config.onUploadProgress;
+      config.onUploadProgress = (e) => {
+        updateTask(id, { progress: e.total ? e.loaded / e.total : (e.progress || 0) });
+        if (own) own(e);
+      };
+    }
+  }
+  return config;
+});
+api.interceptors.response.use(
+  (response) => { if (response.config && response.config.taskId) endTask(response.config.taskId); return response; },
+  (error) => { if (error.config && error.config.taskId) endTask(error.config.taskId); return Promise.reject(error); }
 );
 
 export const authApi = {
@@ -51,7 +74,7 @@ export const yatraManagerApi = {
 // A yatra's seat allotment sheet
 export const ticketSheetApi = {
   get: (yatraId) => api.get(`/ticket-sheet/${yatraId}`),
-  saveAllotments: (yatraId, changes) => api.put(`/ticket-sheet/${yatraId}/allotments`, { changes }), // [{ ticket, passenger, allottedTo }]
+  saveAllotments: (yatraId, changes) => api.put(`/ticket-sheet/${yatraId}/allotments`, { changes }, { processing: false }), // [{ ticket, passenger, allottedTo }]; saves as you type
   shareLink: (yatraId, action) => api.post(`/ticket-sheet/${yatraId}/share-link`, { action }), // create | replace | off
   editorCandidates: (yatraId) => api.get(`/ticket-sheet/${yatraId}/editor-candidates`),
   setEditors: (yatraId, userIds) => api.put(`/ticket-sheet/${yatraId}/editors`, { userIds }),
@@ -68,7 +91,7 @@ export const serviceApi = {
   update: (yatraId, id, data) => api.put(`/services/${yatraId}/${id}`, data),
   remove: (yatraId, id) => api.delete(`/services/${yatraId}/${id}`),
   addPeople: (yatraId, id, data) => api.post(`/services/${yatraId}/${id}/people`, data),  // { users, names }
-  setNotes: (yatraId, id, notes) => api.put(`/services/${yatraId}/${id}/people`, { notes }), // [{ id, note }]
+  setNotes: (yatraId, id, notes) => api.put(`/services/${yatraId}/${id}/people`, { notes }, { processing: false }), // [{ id, note }]; saves as you type
   removePeople: (yatraId, id, ids) => api.post(`/services/${yatraId}/${id}/people/remove`, { ids })
 };
 
