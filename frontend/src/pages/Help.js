@@ -99,7 +99,8 @@ const FAQS = [
   { g: 'manager', q: 'How do I add train tickets?', a: <>
     <p>On the <strong>Tickets</strong> tab, press <strong>+ Add Ticket</strong> and upload the IRCTC e-ticket <strong>PDF</strong>.</p>
     <p>The app reads the train, PNR, journey, and every passenger's name with their coach, seat and berth. From and To are filled in for you if you leave them empty.</p>
-    <p>Photos or scans of tickets can be stored but not read. Type their details in with <strong>⋯ › Ticket details</strong>.</p>
+    <p>One PDF can hold several tickets, for example a group booked as many PNRs and saved together. Each PNR is added as its own ticket, all sharing the file.</p>
+    <p>A ticket that's a picture inside the PDF (a screenshot or scan pasted in) is read too, but less reliably: check its names and seats, which are marked <em>Read from a picture</em>. A picture that can't be read is listed at the top of the Seat Allotment tab so you can type it in. Photos uploaded as image files (not PDFs) are stored but not read; type their details in with <strong>⋯ › Ticket details</strong>.</p>
   </> },
   { g: 'manager', q: "A ticket couldn't be read, or was read wrongly.", a: <p>Tickets that aren't on a seat sheet yet are listed at the top of <strong>Seat Allotment &amp; Itinerary</strong> › <strong>Seat allotment</strong>. There, <strong>Read PDF</strong> tries again and <strong>Enter details</strong> lets you type the train and passengers in. To correct a ticket that is already on a sheet, use <strong>⋯ › Ticket details</strong> on the Tickets tab. Who you allotted seats to is kept when you fix a ticket.</p> },
   { g: 'manager', q: 'How does Seat Allotment work?', a: <>

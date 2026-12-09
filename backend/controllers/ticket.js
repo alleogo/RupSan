@@ -3,7 +3,7 @@ const cloudinary = require("cloudinary").v2;
 const Ticket = require("../models/Ticket");
 const { loadManageableYatra } = require("../utils/yatraAccess");
 const uploadImageToCloudinary = require("../utils/cloudinaryUploader");
-const { readTicket, readTicketFile, toDate } = require("../utils/ticketReader");
+const { readTickets, readTicketsFile, toDate } = require("../utils/ticketReader");
 
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
 const fail = (res, error) => res.status(error.status || 500).json({ success: false, message: error.message });
@@ -27,6 +27,68 @@ const keepAllotments = (oldDetails, details) => {
 // The ticket's details for saving
 const storable = (d) => d || undefined;
 
+// --- PDFs with several tickets ---
+// One PDF can hold many tickets (one PNR after another, sometimes as pictures). Each becomes its own
+// ticket in the yatra, sharing the file, so each has its own journey sheet rows and details.
+
+// Which of the tickets read from a file is this ticket: same PNR, else same page, else the first
+const pickFor = (old, tickets) => {
+    if (!old) return 0;
+    let i = old.pnr ? tickets.findIndex(t => t.pnr === old.pnr) : -1;
+    if (i < 0 && old.pages && old.pages.length) i = tickets.findIndex(t => t.pages && t.pages[0] === old.pages[0]);
+    return i < 0 ? 0 : i;
+};
+
+// A picture page that couldn't be read: listed so a manager can type its details in
+const pictureTicket = (page) => ({ status: "picture", passengers: [], pages: [page], readAt: new Date() });
+
+// Add the other tickets found in the same file (skipping PNRs and pages the yatra already has)
+const addSiblings = async (ticket, reading, used) => {
+    const others = await Ticket.find({ yatra: ticket.yatra, _id: { $ne: ticket._id } }).select("ticketFile details.pnr details.pages");
+    const havePnr = new Set(others.map(t => t.details && t.details.pnr).filter(Boolean));
+    if (ticket.details && ticket.details.pnr) havePnr.add(ticket.details.pnr);
+    const havePage = new Set(others.filter(t => t.ticketFile === ticket.ticketFile && t.details && t.details.pages && t.details.pages.length).map(t => t.details.pages[0]));
+    ((ticket.details && ticket.details.pages) || []).forEach(p => havePage.add(p));
+
+    const add = [];
+    reading.tickets.forEach((d, i) => {
+        if (i === used || ["notPdf", "unread"].includes(d.status)) return;
+        if (d.pnr ? havePnr.has(d.pnr) : havePage.has(d.pages && d.pages[0])) return;
+        if (d.pnr) havePnr.add(d.pnr);
+        if (d.pages && d.pages.length) havePage.add(d.pages[0]);
+        add.push(d);
+    });
+    reading.pictures.forEach(page => { if (!havePage.has(page)) { havePage.add(page); add.push(pictureTicket(page)); } });
+    if (!add.length) return [];
+    return Ticket.insertMany(add.map(d => ({
+        yatra: ticket.yatra,
+        name: ticket.name,
+        paymentBy: ticket.paymentBy,
+        from: (d.from && d.from.name) || ticket.from,
+        to: (d.to && d.to.name) || ticket.to,
+        ticketFile: ticket.ticketFile,
+        details: d
+    })));
+};
+
+// "Read 3 tickets from this PDF (PNRs …). Page 5 is a picture that couldn't be read: enter its details."
+const readingSummary = (tickets) => {
+    const read = tickets.filter(t => t.details && t.details.pnr && t.details.status !== "picture");
+    const pictures = tickets.filter(t => t.details && t.details.status === "picture");
+    const fromPictures = tickets.filter(t => t.details && t.details.fromPicture);
+    const parts = [];
+    if (tickets.length > 1) parts.push(`This PDF has ${tickets.length} tickets${read.length ? ` (PNR ${read.map(t => t.details.pnr).join(", ")})` : ""}; each was added separately.`);
+    if (fromPictures.length) parts.push(`${fromPictures.length === 1 ? "One ticket was" : `${fromPictures.length} tickets were`} read from a picture, so check the names and seats.`);
+    const pageOf = (t) => (t.details.pages && t.details.pages.length ? t.details.pages[0] : null);
+    const pages = pictures.map(pageOf).filter(Boolean);
+    if (pictures.length) {
+        const what = pages.length !== pictures.length ? (pictures.length === 1 ? "This ticket is a picture that" : `${pictures.length} tickets are pictures that`)
+            : pages.length === 1 ? `Page ${pages[0]} is a picture that` : `Pages ${pages.join(", ")} are pictures that`;
+        parts.push(`${what} couldn't be read: enter ${pictures.length === 1 ? "its" : "their"} details on the Seat Allotment tab.`);
+    }
+    return parts.join(" ");
+};
+
 exports.addTicket = async (req, res) => {
     try {
         const { yatraId, name, paymentBy } = req.body || {};
@@ -40,12 +102,21 @@ exports.addTicket = async (req, res) => {
         }
         if (!(await loadManageableYatra(req, res, yatraId))) return;
 
-        // Read the journey and seats from the PDF; From/To can come from it
-        const details = await readTicketFile(req.files.ticketFile);
+        // Read the journey and seats from the PDF (every ticket in it); From/To can come from it
+        const reading = await readTicketsFile(req.files.ticketFile);
+        // Tickets already in the yatra (the same PDF uploaded again) aren't added twice
+        const have = new Set((await Ticket.find({ yatra: yatraId, "details.pnr": { $in: reading.tickets.map(t => t.pnr).filter(Boolean) } }).select("details.pnr")).map(t => t.details.pnr));
+        if (have.size) {
+            const fresh = reading.tickets.filter(t => !t.pnr || !have.has(t.pnr));
+            if (!fresh.length) return res.status(400).json({ success: false, message: `${have.size === 1 ? "This ticket is" : "These tickets are"} already added (PNR ${[...have].join(", ")}).` });
+            reading.tickets = fresh;
+        }
+        const details = reading.tickets[0];
         from = String(from || "").trim() || (details && details.from ? details.from.name : "");
         to = String(to || "").trim() || (details && details.to ? details.to.name : "");
         if (!from || !to) {
-            return res.status(400).json({ success: false, message: "Couldn't read From and To from the ticket. Please type them in." });
+            const why = details && details.status === "picture" ? "This ticket is a picture that couldn't be read." : "Couldn't read From and To from the ticket.";
+            return res.status(400).json({ success: false, message: `${why} Please type From and To in.` });
         }
 
         const result = await uploadImageToCloudinary(req.files.ticketFile, `${process.env.FOLDER_NAME}/tickets`);
@@ -66,7 +137,9 @@ exports.addTicket = async (req, res) => {
             details: storable(details)
         });
 
-        return res.status(201).json({ success: true, message: "Ticket added successfully", ticket });
+        const added = await addSiblings(ticket, reading, 0);
+        const tickets = [ticket, ...added];
+        return res.status(201).json({ success: true, message: readingSummary(tickets) || "Ticket added successfully", ticket, tickets });
     } catch (error) {
         return fail(res, error);
     }
@@ -101,11 +174,13 @@ exports.updateTicket = async (req, res) => {
         if (to) ticket.to = to;
         if (paymentBy) ticket.paymentBy = paymentBy;
 
+        let reading = null, used = 0;
         if (req.files && req.files.ticketFile) {
-            const details = await readTicketFile(req.files.ticketFile);
+            reading = await readTicketsFile(req.files.ticketFile);
+            used = pickFor(ticket.details, reading.tickets);
             const result = await uploadImageToCloudinary(req.files.ticketFile, `${process.env.FOLDER_NAME}/tickets`);
             ticket.ticketFile = result.secure_url;
-            ticket.details = storable(keepAllotments(ticket.details, details));
+            ticket.details = storable(keepAllotments(ticket.details, reading.tickets[used]));
         }
 
         if (req.files && req.files.ticketCancellationFile) {
@@ -114,7 +189,9 @@ exports.updateTicket = async (req, res) => {
         }
 
         await ticket.save();
-        return res.status(200).json({ success: true, message: "Ticket updated successfully", ticket });
+        const added = reading ? await addSiblings(ticket, reading, used) : [];
+        const tickets = [ticket, ...added];
+        return res.status(200).json({ success: true, message: (added.length && readingSummary(tickets)) || "Ticket updated successfully", ticket, tickets });
     } catch (error) {
         return fail(res, error);
     }
@@ -175,12 +252,14 @@ const fetchTicketFile = async (fileUrl) => {
     }
 };
 
+// Read a stored ticket's file again. Other tickets found in the same file are added. Returns the added ones.
 const readStoredTicket = async (ticket) => {
     const data = await fetchTicketFile(ticket.ticketFile);
-    const details = await readTicket(data);
-    ticket.details = storable(keepAllotments(ticket.details, details));
+    const reading = await readTickets(data);
+    const used = pickFor(ticket.details, reading.tickets);
+    ticket.details = storable(keepAllotments(ticket.details, reading.tickets[used]));
     await ticket.save();
-    return ticket;
+    return addSiblings(ticket, reading, used);
 };
 
 // POST /ticket/:id/read — read the ticket's PDF again
@@ -190,10 +269,12 @@ exports.readAgain = async (req, res) => {
         const ticket = await Ticket.findById(req.params.id);
         if (!ticket) return res.status(404).json({ success: false, message: "Ticket not found" });
         if (!(await loadManageableYatra(req, res, ticket.yatra))) return;
-        await readStoredTicket(ticket);
+        const added = await readStoredTicket(ticket);
         const s = ticket.details.status;
-        const message = s === "read" ? "Ticket read" : s === "partial" ? "Read part of the ticket; please fill in the rest" : s === "notPdf" ? "This file isn't a PDF, so it can't be read" : "Couldn't read this ticket; please enter its details";
-        return res.status(200).json({ success: true, message, ticket });
+        let message = s === "read" ? "Ticket read" : s === "partial" ? "Read part of the ticket; please fill in the rest" : s === "notPdf" ? "This file isn't a PDF, so it can't be read" : s === "picture" ? "This ticket is a picture that couldn't be read; please enter its details" : "Couldn't read this ticket; please enter its details";
+        if (s === "read" && ticket.details.fromPicture) message = "Ticket read from a picture; check the names and seats";
+        if (added.length) message += `. Also added ${added.length} more ticket${added.length === 1 ? "" : "s"} found in the same PDF.`;
+        return res.status(200).json({ success: true, message, ticket, added });
     } catch (error) {
         return fail(res, error);
     }
@@ -207,9 +288,10 @@ exports.readUnread = async (req, res) => {
         const BATCH = 8;
         const tickets = await Ticket.find({ yatra: yatraId, details: { $exists: false } }).sort({ createdAt: 1 }).limit(BATCH);
         const failed = [];
+        let added = 0;
         for (const ticket of tickets) {
             try {
-                await readStoredTicket(ticket);
+                added += (await readStoredTicket(ticket)).length;
             } catch (err) {
                 // Mark it so it isn't retried forever; it shows up as "couldn't read"
                 ticket.details = { status: "unread", passengers: [], readAt: new Date() };
@@ -218,7 +300,7 @@ exports.readUnread = async (req, res) => {
             }
         }
         const remaining = await Ticket.countDocuments({ yatra: yatraId, details: { $exists: false } });
-        return res.status(200).json({ success: true, read: tickets.length - failed.length, failed, remaining });
+        return res.status(200).json({ success: true, read: tickets.length - failed.length + added, failed, remaining });
     } catch (error) {
         return fail(res, error);
     }
@@ -279,6 +361,7 @@ exports.updateDetails = async (req, res) => {
             travelClass: text(body.travelClass, 60),
             passengers,
             readAt: prev.readAt,
+            pages: prev.pages,
             editedBy: req.user.id,
             editedAt: new Date()
         };

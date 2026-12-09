@@ -47,6 +47,7 @@ const YatraDetails = () => {
   // Modal states
 
   const [isTicketModalOpen, setTicketModalOpen] = useState(false);
+  const [ticketSaving, setTicketSaving] = useState(false);
   const [newTicket, setNewTicket] = useState({ name: '', from: '', to: '', paymentBy: '', ticketFile: null, ticketCancellationFile: null });
   const [isEditTicketModalOpen, setEditTicketModalOpen] = useState(false);
   const [editTicketData, setEditTicketData] = useState(null);
@@ -133,12 +134,15 @@ const YatraDetails = () => {
   // What was read from a ticket's PDF, for the Tickets tab
   const ticketReadNotice = (t) => {
     const d = t.details;
-    if (d && d.trainNumber && d.passengers?.length) return `Read from the PDF: train ${d.trainNumber}, ${d.passengers.length} passenger${d.passengers.length === 1 ? '' : 's'}. They're on the Seat Allotment sheet.`;
+    if (d && d.trainNumber && d.passengers?.length) return `Read from the ${d.fromPicture ? 'picture in the PDF' : 'PDF'}: train ${d.trainNumber}, ${d.passengers.length} passenger${d.passengers.length === 1 ? '' : 's'}. They're on the Seat Allotment sheet.${d.fromPicture ? ' Check the names and seats, as pictures are read less reliably.' : ''}`;
+    if (d && d.status === 'picture') return "This ticket is a picture that couldn't be read. Use ⋯ › Ticket details to type it in.";
     if (d && d.status === 'notPdf') return "This ticket isn't a PDF, so its seats couldn't be read. Use ⋯ › Ticket details to type them in.";
     return "Couldn't read the seats from this ticket. Use ⋯ › Ticket details to type them in.";
   };
   const handleAddTicket = async (e) => {
     e.preventDefault();
+    if (ticketSaving) return;
+    setTicketSaving(true);
     try {
       const formData = new FormData();
       formData.append('yatraId', id);
@@ -155,13 +159,16 @@ const YatraDetails = () => {
 
       const res = await ticketApi.add(formData); 
       if (res.data.success) {
-        setTickets([...tickets, res.data.ticket]);
-        setTicketNotice(ticketReadNotice(res.data.ticket));
+        const added = res.data.tickets || [res.data.ticket];
+        setTickets([...tickets, ...added]);
+        setTicketNotice(added.length > 1 ? res.data.message : ticketReadNotice(res.data.ticket));
         setTicketModalOpen(false);
         setNewTicket({ name: '', from: '', to: '', paymentBy: '', ticketFile: null, ticketCancellationFile: null });
       }
     } catch (error) {
       alert(error.response?.data?.message || 'Failed to add ticket');
+    } finally {
+      setTicketSaving(false);
     }
   };
 
@@ -182,8 +189,9 @@ const YatraDetails = () => {
 
       const res = await ticketApi.update(editTicketData._id, formData);
       if (res.data.success) {
-        setTickets(tickets.map(t => t._id === res.data.ticket._id ? res.data.ticket : t));
-        if (editTicketData.newTicketFile) setTicketNotice(ticketReadNotice(res.data.ticket));
+        const extra = (res.data.tickets || []).filter(t => t._id !== res.data.ticket._id);
+        setTickets([...tickets.map(t => t._id === res.data.ticket._id ? res.data.ticket : t), ...extra]);
+        if (editTicketData.newTicketFile) setTicketNotice(extra.length ? res.data.message : ticketReadNotice(res.data.ticket));
         setEditTicketModalOpen(false);
       }
     } catch (error) {
@@ -559,9 +567,10 @@ const YatraDetails = () => {
                               <>
                                 {ticket.details.trainNumber}{ticket.details.journeyDate ? ` · ${ticket.details.journeyDate}` : ''}
                                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{ticket.details.passengers.length} passenger{ticket.details.passengers.length === 1 ? '' : 's'}{ticket.details.pnr ? ` · PNR ${ticket.details.pnr}` : ''}</div>
+                                {ticket.details.fromPicture && !ticket.details.editedAt && <div style={{ fontSize: '0.8rem', color: 'var(--accent-warning)' }}>Read from a picture: check names</div>}
                               </>
                             ) : (
-                              <span style={{ color: 'var(--accent-warning)' }}>{ticket.details ? 'Not read' : 'Not read yet'}</span>
+                              <span style={{ color: 'var(--accent-warning)' }}>{!ticket.details ? 'Not read yet' : ticket.details.status === 'picture' ? `Picture${ticket.details.pages?.length ? ` (page ${ticket.details.pages[0]})` : ''}: enter details` : 'Not read'}</span>
                             )}
                           </td>
                           <td style={{ padding: '12px' }}>{ticket.paymentBy}</td>
@@ -790,8 +799,8 @@ const YatraDetails = () => {
                 <input type="file" className="input-field" onChange={e => setNewTicket({...newTicket, ticketCancellationFile: e.target.files[0]})} />
               </div>
               <div style={{ display: 'flex', gap: '12px' }}>
-                <Button variant="default" onClick={() => setTicketModalOpen(false)} style={{ flex: 1, background: 'rgba(var(--tint-rgb),0.1)' }}>Cancel</Button>
-                <Button type="submit" variant="primary" style={{ flex: 1 }}>Save Ticket</Button>
+                <Button variant="default" onClick={() => setTicketModalOpen(false)} disabled={ticketSaving} style={{ flex: 1, background: 'rgba(var(--tint-rgb),0.1)' }}>Cancel</Button>
+                <Button type="submit" variant="primary" style={{ flex: 1 }} disabled={ticketSaving}>{ticketSaving ? 'Reading tickets…' : 'Save Ticket'}</Button>
               </div>
             </form>
           </div>

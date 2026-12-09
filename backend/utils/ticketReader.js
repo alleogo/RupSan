@@ -15,53 +15,86 @@ const loadPdfjs = () => {
     return pdfjs;
 };
 
-const MAX_PAGES = 4;
+// A PDF can hold many tickets (one PNR after another); read up to this many pages
+const MAX_PAGES = 40;
 
-// Text of the PDF as lines of cells, top of the page first:
-// [{ page, y, h, cells: [{ x, end, text, items: [{ x, end, y, str }] }] }]
-const readLines = async (data) => {
-    const { getDocument } = loadPdfjs();
-    const doc = await getDocument({ data: new Uint8Array(data), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 }).promise;
+// Text items -> lines of cells, top of the page first (y grows upwards, as in PDFs)
+const toLines = (page, items) => {
+    items.sort((a, b) => b.y - a.y || a.x - b.x);
+    const pageLines = [];
+    for (const it of items) {
+        const line = pageLines.find(l => Math.abs(l.y - it.y) <= Math.max(2, it.h * 0.3));
+        if (line) line.items.push(it); else pageLines.push({ y: it.y, items: [it] });
+    }
+    pageLines.sort((a, b) => b.y - a.y);
+    return pageLines.map(l => {
+        l.items.sort((a, b) => a.x - b.x);
+        // Pieces closer than a word space form one cell; a wider gap starts a new cell
+        const cells = [];
+        for (const it of l.items) {
+            const last = cells[cells.length - 1];
+            const gap = last ? it.x - last.end : Infinity;
+            if (last && gap < it.h * 0.34) {
+                last.text += (gap > it.h * 0.12 ? " " : "") + it.str;
+                last.end = Math.max(last.end, it.end);
+                last.items.push(it);
+            } else {
+                cells.push({ x: it.x, end: it.end, text: it.str, items: [it] });
+            }
+        }
+        return { page, y: l.y, h: Math.max(...l.items.map(it => it.h)), cells };
+    });
+};
+
+// The PDF's text as lines of cells, plus which pages are only a picture (a scan or screenshot):
+// { lines: [{ page, y, h, cells: [{ x, end, text, items: [{ x, end, y, str }] }] }], pictures: [{ page, images }] }
+const readPdf = async (data, { withImages = false } = {}) => {
+    const lib = loadPdfjs();
+    const doc = await lib.getDocument({ data: new Uint8Array(data), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 }).promise;
     const lines = [];
+    const pictures = [];
     try {
-        for (let p = 1; p <= Math.min(doc.numPages, MAX_PAGES); p++) {
+        const pages = Math.min(doc.numPages, MAX_PAGES);
+        for (let p = 1; p <= pages; p++) {
             const page = await doc.getPage(p);
             const content = await page.getTextContent();
             const items = content.items
                 .filter(it => it.str && it.str.trim())
                 .map(it => ({ x: it.transform[4], y: it.transform[5], end: it.transform[4] + it.width, h: Math.abs(it.transform[3]) || 10, str: it.str.replace(/\s+/g, " ").trim() }));
-            // Group into lines by height on the page
-            items.sort((a, b) => b.y - a.y || a.x - b.x);
-            const pageLines = [];
-            for (const it of items) {
-                const line = pageLines.find(l => Math.abs(l.y - it.y) <= Math.max(2, it.h * 0.3));
-                if (line) line.items.push(it); else pageLines.push({ y: it.y, items: [it] });
-            }
-            pageLines.sort((a, b) => b.y - a.y);
-            for (const l of pageLines) {
-                l.items.sort((a, b) => a.x - b.x);
-                // Pieces closer than a word space form one cell; a wider gap starts a new cell
-                const cells = [];
-                for (const it of l.items) {
-                    const last = cells[cells.length - 1];
-                    const gap = last ? it.x - last.end : Infinity;
-                    if (last && gap < it.h * 0.34) {
-                        last.text += (gap > it.h * 0.12 ? " " : "") + it.str;
-                        last.end = Math.max(last.end, it.end);
-                        last.items.push(it);
-                    } else {
-                        cells.push({ x: it.x, end: it.end, text: it.str, items: [it] });
-                    }
-                }
-                lines.push({ page: p, y: l.y, h: Math.max(...l.items.map(it => it.h)), cells });
+            if (items.length >= 5) {
+                lines.push(...toLines(p, items));
+            } else {
+                // Little or no text: a picture of a ticket?
+                const images = withImages ? await pageImages(lib, page) : [];
+                if (!withImages || images.length) pictures.push({ page: p, images });
             }
             page.cleanup();
         }
     } finally {
         await doc.destroy();
     }
-    return lines;
+    return { lines, pictures, pageCount: doc.numPages };
 };
+
+// The images drawn on a page, largest first: [{ width, height, kind, data }]
+const pageImages = async (lib, page) => {
+    const ops = await page.getOperatorList();
+    const names = [];
+    ops.fnArray.forEach((fn, i) => {
+        if (fn === lib.OPS.paintImageXObject || fn === lib.OPS.paintJpegXObject) names.push(ops.argsArray[i][0]);
+    });
+    const images = [];
+    for (const name of new Set(names)) {
+        const get = (store) => new Promise(resolve => {
+            try { if (store.has(name)) resolve(store.get(name)); else store.get(name, resolve); } catch { resolve(null); }
+        });
+        const img = await Promise.race([get(name.startsWith("g_") ? page.commonObjs : page.objs), new Promise(r => setTimeout(() => r(null), 5000))]);
+        if (img && img.data && img.width >= 200 && img.height >= 200) images.push({ width: img.width, height: img.height, kind: img.kind, data: img.data });
+    }
+    return images.sort((a, b) => b.width * b.height - a.width * a.height);
+};
+
+const readLines = async (data) => (await readPdf(data)).lines;
 
 const DATE = "(\\d{1,2}-[A-Za-z]{3}-\\d{4})";
 const TIME = "(\\d{1,2}:\\d{2})";
@@ -306,29 +339,96 @@ const toDate = (date, time) => {
     return new Date(Date.UTC(Number(m[3]), MONTHS[m[2].toLowerCase()], Number(m[1]), h || 0, min || 0) - 330 * 60000);
 };
 
-// Read a ticket from a PDF buffer. Never throws for a bad PDF; reports it as unread instead.
-const readTicket = async (data) => {
+// A PDF can hold several tickets, one after another (each PNR on its own page or pages).
+// Split the lines into one group per ticket: a page with a PNR and a train or passengers starts a ticket;
+// pages without one (instructions, a second page) belong to the ticket before them.
+const splitTickets = (lines) => {
+    const pages = new Map();
+    lines.forEach(l => { if (!pages.has(l.page)) pages.set(l.page, []); pages.get(l.page).push(l); });
+    const groups = [];
+    let current = null;
+    for (const [page, pageLines] of pages) {
+        const d = readFromLines(pageLines);
+        const starts = d.pnr && (d.trainNumber || d.passengers.length);
+        if (starts && !(current && current.pnr === d.pnr)) {
+            current = { pnr: d.pnr, pages: [page], lines: [...pageLines] };
+            groups.push(current);
+        } else if (current) {
+            current.pages.push(page);
+            current.lines.push(...pageLines);
+        } else {
+            current = { pnr: "", pages: [page], lines: [...pageLines] };
+            groups.push(current);
+        }
+    }
+    // Pages before the first PNR (a cover page) go with the first ticket
+    if (groups.length > 1 && !groups[0].pnr) {
+        groups[1].pages.unshift(...groups[0].pages);
+        groups[1].lines.unshift(...groups[0].lines);
+        groups.shift();
+    }
+    return groups;
+};
+
+const finish = (d, pages, extra = {}) => {
+    const [depTime, depDate] = d.departure ? d.departure.split(" ") : [];
+    return { ...d, journeyOn: toDate(d.journeyDate, depDate === d.journeyDate ? depTime : null), status: statusOf(d), readAt: new Date(), pages, ...extra };
+};
+
+// Read every ticket in a PDF. Never throws for a bad PDF; reports it instead.
+// Returns { tickets: [details], pictures: [page numbers of pictures that couldn't be read], pageCount }.
+// Pictures (scans, screenshots pasted into the PDF) are read with OCR unless { ocr: false }.
+const readTickets = async (data, { ocr = true } = {}) => {
     const now = new Date();
-    if (!data || data.length < 5 || data.slice(0, 5).toString() !== "%PDF-") return { status: "notPdf", passengers: [], readAt: now };
-    let lines;
+    if (!data || data.length < 5 || data.slice(0, 5).toString() !== "%PDF-") return { tickets: [{ status: "notPdf", passengers: [], readAt: now }], pictures: [], pageCount: 0 };
+    let pdf;
     try {
-        lines = await readLines(data);
+        pdf = await readPdf(data, { withImages: ocr });
     } catch (err) {
         console.error(`[ticketReader] Could not read the PDF: ${err.message}`);
-        return { status: "unread", passengers: [], readAt: now, readError: String(err.message).slice(0, 300) };
+        return { tickets: [{ status: "unread", passengers: [], readAt: now, readError: String(err.message).slice(0, 300) }], pictures: [], pageCount: 0 };
     }
-    const d = readFromLines(lines);
-    const [depTime, depDate] = d.departure ? d.departure.split(" ") : [];
-    return { ...d, journeyOn: toDate(d.journeyDate, depDate === d.journeyDate ? depTime : null), status: statusOf(d), readAt: now };
+    const tickets = splitTickets(pdf.lines).map(g => finish(readFromLines(g.lines), g.pages));
+    const pictures = [];
+    for (const pic of pdf.pictures) {
+        let d = null;
+        if (ocr && pic.images.length) {
+            try {
+                const { readPicture } = require("./ticketOcr");
+                d = readFromLines(await readPicture(pic.images[0], pic.page));
+            } catch (err) {
+                console.error(`[ticketReader] Could not read the picture on page ${pic.page}: ${err.message}`);
+            }
+        }
+        if (d && d.pnr && (d.trainNumber || d.passengers.length)) tickets.push(finish(d, [pic.page], { fromPicture: true }));
+        else pictures.push(pic.page);
+    }
+    // The same PNR twice (a ticket printed twice): keep the first
+    const seen = new Set();
+    const unique = tickets.filter(t => !t.pnr || (!seen.has(t.pnr) && seen.add(t.pnr)));
+    // Nothing found at all: the file stays one "couldn't read" ticket (not one per page)
+    const useful = unique.filter(t => t.status !== "unread");
+    if (!useful.length) {
+        const status = pictures.length && !pdf.lines.length ? "picture" : "unread";
+        return { tickets: [{ status, passengers: [], readAt: now }], pictures: [], pageCount: pdf.pageCount };
+    }
+    return { tickets: useful, pictures, pageCount: pdf.pageCount };
 };
+
+// The first ticket in a PDF (kept for callers that expect one)
+const readTicket = async (data, options) => (await readTickets(data, options)).tickets[0];
 
 // From an express-fileupload file (temp file or in memory)
-const readTicketFile = async (file) => {
+const readTicketsFile = async (file, options) => {
     if (!file) return null;
     const isPdf = file.mimetype === "application/pdf" || /\.pdf$/i.test(file.name || "");
-    if (!isPdf) return { status: "notPdf", passengers: [], readAt: new Date() };
+    if (!isPdf) return { tickets: [{ status: "notPdf", passengers: [], readAt: new Date() }], pictures: [], pageCount: 0 };
     const data = file.tempFilePath ? await fs.promises.readFile(file.tempFilePath) : file.data;
-    return readTicket(data);
+    return readTickets(data, options);
+};
+const readTicketFile = async (file, options) => {
+    const r = await readTicketsFile(file, options);
+    return r ? r.tickets[0] : null;
 };
 
-module.exports = { readTicket, readTicketFile, readFromLines, readLines, readStatus, toDate };
+module.exports = { readTicket, readTickets, readTicketFile, readTicketsFile, readFromLines, readLines, readStatus, toDate, splitTickets };

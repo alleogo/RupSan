@@ -135,7 +135,8 @@ const STATUS_TEXT = {
   unread: "Couldn't read this ticket",
   notPdf: 'Not a PDF, so it can’t be read',
   partial: 'Read only partly',
-  read: 'Read, but missing the train or passengers'
+  read: 'Read, but missing the train or passengers',
+  picture: "A picture in the PDF that couldn't be read",
 };
 
 // Managers: tickets that aren't on a sheet yet
@@ -179,7 +180,7 @@ const NeedsDetails = ({ yatraId, items, onChanged, onEnter }) => {
         {items.map(t => (
           <li key={t._id} style={{ display: 'flex', gap: '8px 12px', alignItems: 'center', flexWrap: 'wrap', padding: '8px 0', borderTop: '1px solid var(--border-color)' }}>
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-              <strong>{t.name}</strong> <span style={{ color: 'var(--text-secondary)' }}>· {t.from} ➔ {t.to}</span>
+              <strong>{t.name}</strong> <span style={{ color: 'var(--text-secondary)' }}>· {t.from} ➔ {t.to}{t.details?.pages?.length ? ` · page ${t.details.pages.join(', ')}` : ''}</span>
               <div style={{ fontSize: '0.8rem', color: 'var(--accent-warning)' }}>{STATUS_TEXT[t.status] || STATUS_TEXT.unread}</div>
             </div>
             {t.ticketFile && <a href={getMediaUrl(t.ticketFile)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', fontSize: '0.9rem' }}>View file</a>}

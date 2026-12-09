@@ -18,7 +18,7 @@ const passengerSchema = new mongoose.Schema({
 });
 
 const detailsSchema = new mongoose.Schema({
-    status: { type: String, enum: ["read", "partial", "unread", "notPdf"], default: "unread" },
+    status: { type: String, enum: ["read", "partial", "unread", "notPdf", "picture"], default: "unread" },
     pnr: { type: String, trim: true, maxlength: 20 },
     trainNumber: { type: String, trim: true, maxlength: 10 },
     trainName: { type: String, trim: true, maxlength: 80 },
@@ -33,6 +33,10 @@ const detailsSchema = new mongoose.Schema({
     passengers: [passengerSchema],
     readAt: Date,
     readError: { type: String, maxlength: 300 },              // why reading failed, if it did
+    // Pages of the PDF this ticket is on (a PDF can hold several tickets), and whether it was read
+    // from a picture (scan / screenshot) with OCR, so names may need checking
+    pages: { type: [Number], default: undefined },
+    fromPicture: { type: Boolean, default: undefined },
     editedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     editedAt: Date
 }, { _id: false });
