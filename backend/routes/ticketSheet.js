@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { getSheet, saveAllotments, shareLink, editorCandidates, setEditors, publicSheet } = require("../controllers/ticketSheet");
+const { getSheet, saveAllotments, shareLink, editorCandidates, setEditors, publicSheet, addItineraryItem, updateItineraryItem, deleteItineraryItem } = require("../controllers/ticketSheet");
 const { auth } = require("../middlewares/auth");
 
 // Anyone with the share link (no sign-in)
@@ -12,5 +12,8 @@ router.put("/:yatraId/allotments", auth, saveAllotments);
 router.post("/:yatraId/share-link", auth, shareLink);
 router.get("/:yatraId/editor-candidates", auth, editorCandidates);
 router.put("/:yatraId/editors", auth, setEditors);
+router.post("/:yatraId/itinerary", auth, addItineraryItem);
+router.put("/:yatraId/itinerary/:itemId", auth, updateItineraryItem);
+router.delete("/:yatraId/itinerary/:itemId", auth, deleteItineraryItem);
 
 module.exports = router;

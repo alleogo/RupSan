@@ -55,7 +55,21 @@ export const ticketSheetApi = {
   shareLink: (yatraId, action) => api.post(`/ticket-sheet/${yatraId}/share-link`, { action }), // create | replace | off
   editorCandidates: (yatraId) => api.get(`/ticket-sheet/${yatraId}/editor-candidates`),
   setEditors: (yatraId, userIds) => api.put(`/ticket-sheet/${yatraId}/editors`, { userIds }),
-  publicView: (token) => api.get(`/ticket-sheet/public/${token}`)
+  publicView: (token) => api.get(`/ticket-sheet/public/${token}`),
+  addItinerary: (yatraId, item) => api.post(`/ticket-sheet/${yatraId}/itinerary`, item),
+  updateItinerary: (yatraId, itemId, item) => api.put(`/ticket-sheet/${yatraId}/itinerary/${itemId}`, item),
+  deleteItinerary: (yatraId, itemId) => api.delete(`/ticket-sheet/${yatraId}/itinerary/${itemId}`)
+};
+
+// Services allotment: services added by hand, each with the people allotted to it
+export const serviceApi = {
+  list: (yatraId) => api.get(`/services/${yatraId}`),
+  add: (yatraId, data) => api.post(`/services/${yatraId}`, data),                       // { name, description }
+  update: (yatraId, id, data) => api.put(`/services/${yatraId}/${id}`, data),
+  remove: (yatraId, id) => api.delete(`/services/${yatraId}/${id}`),
+  addPeople: (yatraId, id, data) => api.post(`/services/${yatraId}/${id}/people`, data),  // { users, names }
+  setNotes: (yatraId, id, notes) => api.put(`/services/${yatraId}/${id}/people`, { notes }), // [{ id, note }]
+  removePeople: (yatraId, id, ids) => api.post(`/services/${yatraId}/${id}/people/remove`, { ids })
 };
 
 // Expenses participants ask a yatra's managers to accept and settle

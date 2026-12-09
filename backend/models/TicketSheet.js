@@ -14,6 +14,17 @@ const rowSchema = new mongoose.Schema({
     cells: { type: Map, of: String, default: {} }   // column key -> text
 }, { _id: false });
 
+// An itinerary entry typed in by a manager (stays, darshan, sightseeing…). Train journeys are added
+// to the itinerary from the tickets automatically, so they aren't stored here.
+const itineraryItemSchema = new mongoose.Schema({
+    date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },   // YYYY-MM-DD
+    time: { type: String, default: "", match: /^(|\d{2}:\d{2})$/ },         // HH:MM, or "" for all day
+    endTime: { type: String, default: "", match: /^(|\d{2}:\d{2})$/ },
+    title: { type: String, required: true, trim: true, maxlength: 120 },
+    place: { type: String, default: "", trim: true, maxlength: 120 },
+    details: { type: String, default: "", trim: true, maxlength: 1000 }
+});
+
 const ticketSheetSchema = new mongoose.Schema({
     yatra: {
         type: mongoose.Schema.Types.ObjectId,
@@ -31,6 +42,7 @@ const ticketSheetSchema = new mongoose.Schema({
         default: null,
         index: { unique: true, partialFilterExpression: { shareToken: { $type: "string" } } }
     },
+    itinerary: [itineraryItemSchema],
     // Bumped on every save of the old hand-typed sheet
     version: { type: Number, default: 0 },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

@@ -2,9 +2,12 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Button from './Button';
 import AllotmentGrid from './AllotmentGrid';
 import TicketDetailsModal from './TicketDetailsModal';
+import Itinerary from './Itinerary';
 import { ticketSheetApi, ticketApi, getMediaUrl } from '../utils/api';
 
-// A yatra's seat allotment: one sheet per train journey, picked from a drop-down.
+// A yatra's seat allotment and itinerary.
+// Itinerary: day by day; train journeys come from the tickets, other entries are added by managers.
+// Seat allotment: one sheet per train journey, picked from a drop-down.
 // The seats come from the uploaded ticket PDFs; "Allotted to" is filled in here.
 // Managers (and editors they choose) edit it; approved participants view it; managers can share a view-only link.
 
@@ -189,7 +192,27 @@ const NeedsDetails = ({ yatraId, items, onChanged, onEnter }) => {
   );
 };
 
+// "Seat allotment" | "Itinerary" switch, remembered per yatra
+export const ViewSwitch = ({ view, onChange }) => (
+  <div role="tablist" aria-label="Show" style={{ display: 'inline-flex', border: '1px solid var(--glass-border)', borderRadius: '8px', overflow: 'hidden', marginBottom: '16px' }}>
+    {[['seats', 'Seat allotment'], ['itinerary', 'Itinerary']].map(([key, label]) => (
+      <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => onChange(key)}
+        style={{ padding: '8px 16px', border: 'none', cursor: 'pointer', font: 'inherit', fontSize: '0.9rem', background: view === key ? 'var(--accent-primary)' : 'transparent', color: view === key ? '#fff' : 'var(--text-primary)' }}>
+        {label}
+      </button>
+    ))}
+  </div>
+);
+export const useView = (storageKey) => {
+  const [view, setView] = useState(() => {
+    try { return localStorage.getItem(storageKey) === 'itinerary' ? 'itinerary' : 'seats'; } catch { return 'seats'; }
+  });
+  const change = (v) => { setView(v); try { localStorage.setItem(storageKey, v); } catch { /* fine */ } };
+  return [view, change];
+};
+
 const TicketSheet = ({ yatraId, yatraTitle }) => {
+  const [view, setView] = useView(`seatView:${yatraId}`);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -274,12 +297,17 @@ const TicketSheet = ({ yatraId, yatraTitle }) => {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '10px' }}>
-        <h2>Seat Allotment</h2>
+        <h2>Seat Allotment &amp; Itinerary</h2>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
           {saveText && <span role="status" style={{ fontSize: '0.85rem', color: saveState === 'saved' ? 'var(--accent-success)' : saveState === 'saving' ? 'var(--text-secondary)' : 'var(--accent-danger)' }}>{saveText}</span>}
           {can.manage && <Button variant="default" style={{ width: 'auto' }} onClick={openSharing}>🔗 Share</Button>}
         </div>
       </div>
+      <ViewSwitch view={view} onChange={setView} />
+      {view === 'itinerary' ? (
+        <Itinerary yatraId={yatraId} journeys={data.journeys} items={data.itinerary || []} yatra={data.yatra} canEdit={Boolean(can.manage)} title={yatraTitle}
+          onItemsChange={(itinerary) => setData(d => ({ ...d, itinerary }))} />
+      ) : (<>
       {data.updatedAt && (
         <p style={{ fontSize: '0.8rem', marginBottom: '14px' }}>
           Last allotted {new Date(data.updatedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{data.updatedBy ? ` by ${data.updatedBy}` : ''}
@@ -340,6 +368,7 @@ const TicketSheet = ({ yatraId, yatraTitle }) => {
       )}
 
       {data.legacy && <LegacySheet sheet={data.legacy} title={yatraTitle} />}
+      </>)}
 
       {detailsFor && (
         <TicketDetailsModal ticket={detailsFor} onClose={() => setDetailsFor(null)} onSaved={() => { setDetailsFor(null); setNotice('Ticket details saved.'); load(); }} />

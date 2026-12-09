@@ -127,6 +127,10 @@ const buildJourneys = (tickets) => {
     return { journeys, needsDetails };
 };
 
+const itineraryOf = (sheet) => ((sheet && sheet.itinerary) || [])
+    .map(i => ({ _id: i._id, date: i.date, time: i.time || "", endTime: i.endTime || "", title: i.title, place: i.place || "", details: i.details || "" }))
+    .sort((a, b) => (a.date + (a.time || "00:00")).localeCompare(b.date + (b.time || "00:00")));
+
 const updatedInfo = (sheet) => ({
     updatedAt: (sheet && sheet.allottedAt) || null,
     updatedBy: sheet && sheet.allottedBy && sheet.allottedBy.firstName ? `${sheet.allottedBy.firstName} ${sheet.allottedBy.lastName || ""}`.trim() : null
@@ -143,7 +147,11 @@ exports.getSheet = async (req, res) => {
 
         const tickets = await Ticket.find({ yatra: yatra._id }).select("name from to ticketFile details createdAt").sort({ createdAt: 1 });
         const { journeys, needsDetails } = buildJourneys(tickets);
-        const out = { success: true, journeys, legacy: legacyOf(sheet), can: access, ...updatedInfo(sheet) };
+        const out = {
+            success: true, journeys, legacy: legacyOf(sheet), can: access, ...updatedInfo(sheet),
+            itinerary: itineraryOf(sheet),
+            yatra: { startDate: yatra.startDate, endDate: yatra.endDate }
+        };
 
         if (access.manage) {
             out.shareToken = (sheet && sheet.shareToken) || null;
@@ -310,9 +318,85 @@ exports.publicSheet = async (req, res) => {
             success: true,
             yatra: { title: yatra.title, destination: yatra.destination, startDate: yatra.startDate, endDate: yatra.endDate },
             journeys: buildJourneys(tickets).journeys,
+            itinerary: itineraryOf(sheet),
             legacy: legacyOf(sheet),
             updatedAt: sheet.allottedAt || null
         });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+
+// ----- Itinerary entries typed in by managers (train journeys come from the tickets) -----
+const MAX_ITINERARY = 200;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const readItem = (body) => {
+    const b = body || {};
+    const text = (v, max, label, multiline) => {
+        if (v === undefined || v === null) return "";
+        if (typeof v !== "string") throw new Error(`${label} must be text`);
+        const t = multiline ? v.trim() : v.replace(/\s+/g, " ").trim();
+        if (t.length > max) throw new Error(`${label} can be up to ${max} characters`);
+        return t;
+    };
+    const date = typeof b.date === "string" ? b.date : "";
+    if (!DATE_RE.test(date) || Number.isNaN(new Date(date + "T00:00:00Z").getTime())) throw new Error("Choose the date");
+    const time = text(b.time, 5, "Time"), endTime = text(b.endTime, 5, "End time");
+    if (time && !TIME_RE.test(time)) throw new Error("The time should look like 09:30");
+    if (endTime && !TIME_RE.test(endTime)) throw new Error("The end time should look like 18:00");
+    if (endTime && !time) throw new Error("Give a start time too, or leave the end time empty");
+    const title = text(b.title, 120, "What");
+    if (!title) throw new Error("Say what happens (e.g. Check in at the dharamshala)");
+    return { date, time, endTime, title, place: text(b.place, 120, "Place"), details: text(b.details, 1000, "Details", true) };
+};
+const itineraryReply = async (res, yatra, status, message) => {
+    const sheet = await TicketSheet.findOne({ yatra: yatra._id });
+    return res.status(status).json({ success: true, message, itinerary: itineraryOf(sheet) });
+};
+
+// POST /ticket-sheet/:yatraId/itinerary
+exports.addItineraryItem = async (req, res) => {
+    try {
+        const yatra = await loadManaged(req, res);
+        if (!yatra) return;
+        let item;
+        try { item = readItem(req.body); } catch (e) { return res.status(400).json({ success: false, message: e.message }); }
+        const sheet = await sheetFor(yatra);
+        if ((sheet.itinerary || []).length >= MAX_ITINERARY) return res.status(400).json({ success: false, message: `Up to ${MAX_ITINERARY} itinerary entries` });
+        await TicketSheet.updateOne({ _id: sheet._id }, { $push: { itinerary: item } });
+        return itineraryReply(res, yatra, 201, "Added to the itinerary");
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// PUT /ticket-sheet/:yatraId/itinerary/:itemId
+exports.updateItineraryItem = async (req, res) => {
+    try {
+        const yatra = await loadManaged(req, res);
+        if (!yatra) return;
+        if (!mongoose.Types.ObjectId.isValid(req.params.itemId)) return res.status(404).json({ success: false, message: "This entry was removed. Reload the page." });
+        let item;
+        try { item = readItem(req.body); } catch (e) { return res.status(400).json({ success: false, message: e.message }); }
+        const set = Object.fromEntries(Object.entries(item).map(([k, v]) => [`itinerary.$.${k}`, v]));
+        const result = await TicketSheet.updateOne({ yatra: yatra._id, "itinerary._id": req.params.itemId }, { $set: set });
+        if (!result.matchedCount) return res.status(404).json({ success: false, message: "This entry was removed. Reload the page." });
+        return itineraryReply(res, yatra, 200, "Itinerary saved");
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// DELETE /ticket-sheet/:yatraId/itinerary/:itemId
+exports.deleteItineraryItem = async (req, res) => {
+    try {
+        const yatra = await loadManaged(req, res);
+        if (!yatra) return;
+        if (!mongoose.Types.ObjectId.isValid(req.params.itemId)) return res.status(404).json({ success: false, message: "This entry was removed. Reload the page." });
+        await TicketSheet.updateOne({ yatra: yatra._id }, { $pull: { itinerary: { _id: req.params.itemId } } });
+        return itineraryReply(res, yatra, 200, "Removed from the itinerary");
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }

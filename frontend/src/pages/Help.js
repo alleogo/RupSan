@@ -56,10 +56,12 @@ const FAQS = [
   { g: 'participant', q: "Why don't I see a yatra my friend can see?", a: <p>Each yatra is shown to the centres its managers choose. If it isn't shared with your centre, it won't appear for you. Check that the right centre is set on your profile.</p> },
   { g: 'participant', q: 'How much do I still have to pay?', a: <p>Once your enrolment is approved, the yatra page shows <strong>My Payment Summary</strong>: the total amount, what you've paid and what's left. The managers record your payments. If the yatra's fee changes, your total changes with it, unless a manager has set a special amount for you.</p> },
   { g: 'participant', q: 'Where do I find my train seat?', a: <ol>
-    <li>Open the yatra and choose the <strong>Seat Allotment</strong> tab. It appears once your enrolment is approved.</li>
+    <li>Open the yatra and choose the <strong>Seat Allotment &amp; Itinerary</strong> tab, then <strong>Seat allotment</strong>. It appears once your enrolment is approved.</li>
     <li>Pick your journey from the <strong>Journey</strong> list, for example <em>12167.LTT-&gt;BSB</em>.</li>
     <li>Type your name in the search box. <strong>Allotted to</strong> shows whose seat it is; the coach, seat and berth are in the next columns.</li>
   </ol> },
+  { g: 'participant', q: "Where's the plan for each day?", a: <p>Open the <strong>Seat Allotment &amp; Itinerary</strong> tab and choose <strong>Itinerary</strong>. It lists each day of the yatra: the trains (with departure and arrival times, taken from the tickets) and whatever else the managers have planned, such as stays and darshan.</p> },
+  { g: 'participant', q: 'Which service am I doing?', a: <p>Open the <strong>Services</strong> tab on the yatra. The services you're allotted to are listed at the top; pick a service to read its description and see who else is on it.</p> },
   { g: 'participant', q: 'I paid for something during the yatra. How do I get it back?', a: <>
     <p>Open the <strong>Expense Requests</strong> tab on the yatra and add a request with the amount, a category and, ideally, a photo or PDF of the receipt. Your request then goes through these stages:</p>
     <ul>
@@ -99,7 +101,7 @@ const FAQS = [
     <p>The app reads the train, PNR, journey, and every passenger's name with their coach, seat and berth. From and To are filled in for you if you leave them empty.</p>
     <p>Photos or scans of tickets can be stored but not read. Type their details in with <strong>⋯ › Ticket details</strong>.</p>
   </> },
-  { g: 'manager', q: "A ticket couldn't be read, or was read wrongly.", a: <p>Tickets that aren't on a seat sheet yet are listed at the top of <strong>Seat Allotment</strong>. There, <strong>Read PDF</strong> tries again and <strong>Enter details</strong> lets you type the train and passengers in. To correct a ticket that is already on a sheet, use <strong>⋯ › Ticket details</strong> on the Tickets tab. Who you allotted seats to is kept when you fix a ticket.</p> },
+  { g: 'manager', q: "A ticket couldn't be read, or was read wrongly.", a: <p>Tickets that aren't on a seat sheet yet are listed at the top of <strong>Seat Allotment &amp; Itinerary</strong> › <strong>Seat allotment</strong>. There, <strong>Read PDF</strong> tries again and <strong>Enter details</strong> lets you type the train and passengers in. To correct a ticket that is already on a sheet, use <strong>⋯ › Ticket details</strong> on the Tickets tab. Who you allotted seats to is kept when you fix a ticket.</p> },
   { g: 'manager', q: 'How does Seat Allotment work?', a: <>
     <p>Every train journey gets its own sheet, chosen from the <strong>Journey</strong> list. Each sheet shows the train's details. The <strong>Name on ticket</strong>, <strong>Coach / Seat / Berth</strong>, <strong>Train No.</strong> and <strong>PNR</strong> columns come from the tickets.</p>
     <p>You fill in <strong>Allotted to</strong>, which works like a spreadsheet:</p>
@@ -111,6 +113,19 @@ const FAQS = [
     <p>Changes save straight away. A name given more than one seat is flagged ⚑.</p>
   </> },
   { g: 'manager', q: 'Who can see and edit the seat sheet?', a: <p>Participants approved for the yatra can view it. Press <strong>🔗 Share</strong> to make a view-only link for anyone, or to let chosen participants or managers of your centre fill in Allotted to. You can replace the link or turn it off at any time.</p> },
+  { g: 'manager', q: 'How is the itinerary made?', a: <>
+    <p>Open <strong>Seat Allotment &amp; Itinerary</strong> and choose <strong>Itinerary</strong>. Train journeys are taken from the tickets, so they appear, change and disappear by themselves as you add, fix or delete tickets. Each shows the train, stations, departure and arrival times, class and boarding point.</p>
+    <p>For everything else (stays, darshan, sightseeing, meals) press <strong>+ Add to itinerary</strong> and give the date, an optional time, what happens and where. The itinerary is grouped by day (Day 1 is the yatra's start date), can be downloaded as CSV, and is included in the share link.</p>
+  </> },
+  { g: 'manager', q: 'How do I allot services?', a: <>
+    <p>Open the <strong>Services</strong> tab and press <strong>+ Add service</strong>. Give it a name (for example <em>Kitchen seva</em>) and a description of what it involves. Each service is its own sheet, chosen from the <strong>Service</strong> list. <strong>All services – overview</strong> shows them all at once.</p>
+    <ul>
+      <li><strong>+ Add people</strong>: tick people from the Registrations Log, or type other names (one per line). Any number of people can be on a service, and a person can be on several.</li>
+      <li>Click a <strong>Note</strong> to write one for that person. Tick several people, or Shift-click a range, to give them all the same note or remove them.</li>
+    </ul>
+    <p>Approved participants can view the services and see the ones they're on.</p>
+  </> },
+  { g: 'manager', q: 'What is the Remark in the Registrations Log for?', a: <p>A note about that person, such as "pays the rest on arrival". Write it with <strong>Edit Details</strong>, or when adding someone with <strong>+ Add entry</strong>. Only managers see remarks; the participant doesn't.</p> },
   { g: 'manager', q: 'Where is the Delete button?', a: <p>Deleting is tucked into the <strong>⋯</strong> menu so it isn't pressed by accident. To confirm, type the word <strong>Delete</strong>. Only the yatra's main manager or the centre's admin can delete a whole yatra, and deleting can't be undone.</p> },
 
   // --- Centre admins ---

@@ -36,6 +36,13 @@ const yatraRegistrationSchema = new mongoose.Schema({
         enum: ["Pending", "Approved", "Rejected"],
         default: "Pending" // Starts as Pending until Manager approves the screenshot
     },
+    // Managers' note about this person (only the yatra's managers and staff see it)
+    remark: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 500
+    },
     // Set when a manager added the person to the log by hand (no enrolment request)
     addedBy: {
         type: mongoose.Schema.Types.ObjectId,

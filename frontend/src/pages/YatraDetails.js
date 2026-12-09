@@ -10,6 +10,7 @@ import { visibilityLabel, visibilityValue, userCentreId, managerNames } from '..
 import YatraManagersModal from '../components/YatraManagersModal';
 import AddRegistrationModal from '../components/AddRegistrationModal';
 import TicketSheet from '../components/TicketSheet';
+import ServiceSheets from '../components/ServiceSheets';
 import TicketDetailsModal from '../components/TicketDetailsModal';
 import YatraExpenses from '../components/YatraExpenses';
 import MoreMenu from '../components/MoreMenu';
@@ -512,7 +513,8 @@ const YatraDetails = () => {
                 Expense Requests{expenseReqCount > 0 && <span className="tab-count" aria-label={expenseReqCount + ' waiting'}>{expenseReqCount}</span>}
               </Button>
             )}
-            <Button variant={activeTab === 'ticketSheet' ? 'primary' : 'default'} onClick={() => setActiveTab('ticketSheet')} style={{ width: 'auto' }}>Seat Allotment</Button>
+            <Button variant={activeTab === 'ticketSheet' ? 'primary' : 'default'} onClick={() => setActiveTab('ticketSheet')} style={{ width: 'auto' }}>Seat Allotment &amp; Itinerary</Button>
+            <Button variant={activeTab === 'services' ? 'primary' : 'default'} onClick={() => setActiveTab('services')} style={{ width: 'auto' }}>Services</Button>
             <Button variant={activeTab === 'registrationsLog' ? 'primary' : 'default'} onClick={() => setActiveTab('registrationsLog')} style={{ width: 'auto' }}>Registrations Log</Button>
             {isYatraOwner && (
               <Button variant={activeTab === 'requests' ? 'primary' : 'default'} onClick={() => setActiveTab('requests')} style={{ width: 'auto' }}>Requests</Button>
@@ -525,6 +527,7 @@ const YatraDetails = () => {
             {activeTab === 'expenseRequests' && <ExpenseRequests yatraId={id} userId={user?.id || user?._id} onCountChange={setExpenseReqCount} />}
 
             {activeTab === 'ticketSheet' && <TicketSheet yatraId={id} yatraTitle={yatra.title} />}
+            {activeTab === 'services' && <ServiceSheets yatraId={id} yatraTitle={yatra.title} me={user?.id || user?._id} />}
 
             {activeTab === 'tickets' && isYatraOwner && (
               <div>
@@ -601,6 +604,7 @@ const YatraDetails = () => {
                       <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Paid Online</th>
                       <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Paid Cash</th>
                       <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Left to be paid</th>
+                      <th style={{ padding: '12px', color: 'var(--text-secondary)', minWidth: '160px' }}>Remark</th>
                       <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Actions</th>
                     </tr>
                   </thead>
@@ -616,6 +620,7 @@ const YatraDetails = () => {
                         <td style={{ padding: '12px', color: 'var(--accent-success)' }}>₹{reg.paidOnline || 0}</td>
                         <td style={{ padding: '12px', color: 'var(--accent-success)' }}>₹{reg.paidCash || 0}</td>
                         <td style={{ padding: '12px', color: left > 0 ? 'var(--accent-danger)' : 'var(--accent-success)' }}>₹{left}</td>
+                        <td style={{ padding: '12px', fontSize: '0.9rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxWidth: '280px', color: reg.remark ? 'inherit' : 'var(--text-secondary)' }}>{reg.remark || '—'}</td>
                         <td style={{ padding: '12px' }}>
                           {isYatraOwner && (
                             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
@@ -691,9 +696,12 @@ const YatraDetails = () => {
         <>
           <div className="tab-row" style={{ display: 'flex', gap: '16px', marginBottom: '24px', flexWrap: 'wrap' }}>
             <Button variant={activeTab === 'reviews' ? 'primary' : 'default'} onClick={() => setActiveTab('reviews')} style={{ width: 'auto' }}>Reviews</Button>
-            {/* The seat allotment sheet: for participants approved for this yatra (and the Super Admin) */}
+            {/* Seat allotment & itinerary, and services: for participants approved for this yatra (and the Super Admin) */}
             {(myRegStatus?.status === 'Approved' || user?.role === 'SuperAdmin') && (
-              <Button variant={activeTab === 'ticketSheet' ? 'primary' : 'default'} onClick={() => setActiveTab('ticketSheet')} style={{ width: 'auto' }}>Seat Allotment</Button>
+              <>
+                <Button variant={activeTab === 'ticketSheet' ? 'primary' : 'default'} onClick={() => setActiveTab('ticketSheet')} style={{ width: 'auto' }}>Seat Allotment &amp; Itinerary</Button>
+                <Button variant={activeTab === 'services' ? 'primary' : 'default'} onClick={() => setActiveTab('services')} style={{ width: 'auto' }}>Services</Button>
+              </>
             )}
             {myRegStatus?.status === 'Approved' && (
               <Button variant={activeTab === 'expenseRequests' ? 'primary' : 'default'} onClick={() => setActiveTab('expenseRequests')} style={{ width: 'auto' }}>
@@ -704,6 +712,7 @@ const YatraDetails = () => {
           
           <Card>
             {activeTab === 'ticketSheet' && <TicketSheet yatraId={id} yatraTitle={yatra.title} />}
+            {activeTab === 'services' && <ServiceSheets yatraId={id} yatraTitle={yatra.title} me={user?.id || user?._id} />}
             {activeTab === 'expenseRequests' && <ExpenseRequests yatraId={id} userId={user?.id || user?._id} onCountChange={setExpenseReqCount} />}
             {activeTab === 'reviews' && (
               <div>
@@ -854,9 +863,13 @@ const YatraDetails = () => {
                 <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Paid Online (₹)</label>
                 <input type="number" className="input-field" value={editRegData.paidOnline || 0} onChange={e => setEditRegData({...editRegData, paidOnline: Number(e.target.value)})} required />
               </div>
-              <div style={{ marginBottom: '24px' }}>
+              <div style={{ marginBottom: '12px' }}>
                 <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Paid Cash (₹)</label>
                 <input type="number" className="input-field" value={editRegData.paidCash || 0} onChange={e => setEditRegData({...editRegData, paidCash: Number(e.target.value)})} required />
+              </div>
+              <div style={{ marginBottom: '24px' }}>
+                <label htmlFor="reg-remark" style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Remark (seen only by managers)</label>
+                <textarea id="reg-remark" className="input-field" rows={3} maxLength={500} value={editRegData.remark || ''} onChange={e => setEditRegData({...editRegData, remark: e.target.value})} placeholder="e.g. Pays the rest on arrival; vegetarian meals" style={{ resize: 'vertical' }} />
               </div>
               <div style={{ display: 'flex', gap: '12px' }}>
                 <Button variant="default" onClick={() => setRegEditModalOpen(false)} style={{ flex: 1, background: 'rgba(var(--tint-rgb),0.1)' }}>Cancel</Button>

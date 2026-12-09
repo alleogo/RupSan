@@ -76,6 +76,7 @@ app.use("/api/v1/yatra-managers", require("./routes/yatraManager"));
 app.use("/api/v1/registration", require("./routes/registration"));
 app.use("/api/v1/ticket", require("./routes/ticket"));
 app.use("/api/v1/ticket-sheet", require("./routes/ticketSheet"));
+app.use("/api/v1/services", require("./routes/service"));
 app.use("/api/v1/expense", require("./routes/expense"));
 app.use("/api/v1/expense-requests", require("./routes/expenseRequest"));
 app.use("/api/v1/transaction", require("./routes/transaction"));

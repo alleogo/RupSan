@@ -13,6 +13,7 @@ const AddRegistrationModal = ({ yatraId, fee, onClose, onAdded }) => {
   const [people, setPeople] = useState(null);
   const [picked, setPicked] = useState(null);
   const [amounts, setAmounts] = useState({ amountToBePaid: fee || 0, paidOnline: 0, paidCash: 0 });
+  const [remark, setRemark] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -33,7 +34,7 @@ const AddRegistrationModal = ({ yatraId, fee, onClose, onAdded }) => {
     if (!picked) return;
     setBusy(true); setError('');
     try {
-      const res = await registrationApi.addManually(yatraId, { userId: picked._id, ...amounts });
+      const res = await registrationApi.addManually(yatraId, { userId: picked._id, ...amounts, remark });
       onAdded(res.data.registration);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not add this person.');
@@ -90,11 +91,14 @@ const AddRegistrationModal = ({ yatraId, fee, onClose, onAdded }) => {
               </div>
               <button type="button" onClick={() => setPicked(null)} style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', cursor: 'pointer', font: 'inherit', padding: 0 }}>Change</button>
             </div>
-            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '14px' }}>
               {amountField('amountToBePaid', 'Amount to be paid (₹)')}
               {amountField('paidOnline', 'Paid online (₹)')}
               {amountField('paidCash', 'Paid cash (₹)')}
             </div>
+            <label htmlFor="add-reg-remark" style={{ display: 'block', marginBottom: '4px', fontSize: '0.9rem' }}>Remark (optional, seen only by managers)</label>
+            <textarea id="add-reg-remark" className="input-field" rows={2} maxLength={500} value={remark} onChange={e => setRemark(e.target.value)}
+              placeholder="e.g. Paid cash at the temple" style={{ marginBottom: '20px', resize: 'vertical' }} />
           </>
         )}
 

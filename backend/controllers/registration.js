@@ -28,6 +28,16 @@ const readAmounts = (body) => {
     return { amounts };
 };
 
+// A remark: text up to 500 characters. undefined = not sent.
+const MAX_REMARK = 500;
+const readRemark = (value) => {
+    if (value === undefined || value === null) return { remark: undefined };
+    if (typeof value !== "string") return { error: "The remark must be text" };
+    const remark = value.trim();
+    if (remark.length > MAX_REMARK) return { error: `The remark can be up to ${MAX_REMARK} characters` };
+    return { remark };
+};
+
 // Users with an account who can see this yatra: its centre, centres it's shared with, or everyone
 const usersWhoCanSee = (yatra) => {
     const filter = { status: { $ne: "Rejected" } };
@@ -121,6 +131,9 @@ exports.updateRegistrationDetails = async (req, res) => {
         const { amountToBePaid, paidOnline, paidCash, firstName, lastName } = req.body || {};
         const { amounts, error } = readAmounts(req.body || {});
         if (error) return res.status(400).json({ success: false, message: error });
+        const remarkIn = readRemark((req.body || {}).remark);
+        if (remarkIn.error) return res.status(400).json({ success: false, message: remarkIn.error });
+        if (remarkIn.remark !== undefined) amounts.remark = remarkIn.remark;
         const nameOf = (v) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 50) : "");
         console.log(`[updateRegistrationDetails] Updating registration: ${registrationId}, Amount: ${amountToBePaid}`);
 
@@ -197,7 +210,9 @@ exports.getYatraRegistrations = async (req, res) => {
 exports.getMyRegistrationStatus = async (req, res) => {
     try {
         const { yatraId } = req.params;
-        const registration = await YatraRegistration.findOne({ user: req.user.id, yatra: yatraId });
+        if (!mongoose.Types.ObjectId.isValid(yatraId)) return res.status(200).json({ success: true, registration: null });
+        // The managers' remark is not shown to the person
+        const registration = await YatraRegistration.findOne({ user: req.user.id, yatra: yatraId }).select("-remark -addedBy");
         
         if (!registration) {
             return res.status(200).json({ success: true, registration: null });
@@ -316,6 +331,8 @@ exports.addRegistrationManually = async (req, res) => {
         }
         const { amounts, error } = readAmounts(body);
         if (error) return res.status(400).json({ success: false, message: error });
+        const remarkIn = readRemark(body.remark);
+        if (remarkIn.error) return res.status(400).json({ success: false, message: remarkIn.error });
 
         const person = await User.findOne({ _id: body.userId, ...usersWhoCanSee(yatra) }).select("firstName email");
         if (!person) {
@@ -330,6 +347,7 @@ exports.addRegistrationManually = async (req, res) => {
             status: "Approved",
             amountToBePaid: yatra.registrationFee || 0,
             ...amounts,
+            ...(remarkIn.remark !== undefined ? { remark: remarkIn.remark } : {}),
             addedBy: req.user.id
         };
         if (registration) {
@@ -365,6 +383,7 @@ exports.addRegistrationManually = async (req, res) => {
 exports.getMyRegistrations = async (req, res) => {
     try {
         const registrations = await YatraRegistration.find({ user: req.user.id })
+            .select("-remark -addedBy")
             .populate("yatra", "title destination startDate endDate registrationFee status thumbnail")
             .sort({ createdAt: -1 });
 

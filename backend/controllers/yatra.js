@@ -9,6 +9,7 @@ const { escapeRegex } = require("../utils/notify");
 const { canSeeYatra, canManageYatra, isMainManager, isCentreAdminOf, visibleYatraFilter, loadManageableYatra } = require("../utils/yatraAccess");
 const YatraManagerRequest = require("../models/YatraManagerRequest");
 const TicketSheet = require("../models/TicketSheet");
+const YatraService = require("../models/YatraService");
 
 // Yatra Controller - Yatras belong to their creator's centre; its managers choose which other centres can see them
 
@@ -242,6 +243,7 @@ exports.deleteYatra = async (req, res) => {
         await YatraManagerRequest.updateMany({ yatra: yatra._id, status: "Pending" }, { status: "Cancelled", respondedAt: new Date() });
         // Its ticket sheet goes too, so a shared link stops working
         await TicketSheet.deleteOne({ yatra: yatra._id });
+        await YatraService.deleteMany({ yatra: yatra._id });
         await ExpenseRequest.deleteMany({ yatra: yatra._id });
         return res.status(200).json({ success: true, message: "Yatra deleted successfully" });
     } catch (error) {
