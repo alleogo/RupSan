@@ -479,6 +479,11 @@ p {
 :root[data-theme="light"] :is(p, label, li, small, td, th) {
   text-shadow: 0 0 14px #f6eede, 0 0 8px #f6eede, 0 0 4px #f6eede, 0 0 2px #f6eede, 0 0 1px #f6eede;
 }
+/* ...but not inside cards and pop-ups: they're solid cream already, so the halo adds nothing there, and
+   five blurred shadows on every table cell made long tables (e.g. the Registrations Log) lag when scrolled */
+:root[data-theme="light"] :is(.glass-card, [role="dialog"]) :is(p, label, li, small, td, th) {
+  text-shadow: none;
+}
 /* Antique-gold hairline under the navbar */
 :root[data-theme="light"] .navbar {
   border-bottom: 1px solid transparent !important;
