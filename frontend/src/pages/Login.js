@@ -4,6 +4,7 @@ import Card from '../components/Card';
 import Input from '../components/Input';
 import Button from '../components/Button';
 import { AuthContext } from '../context/AuthContext';
+import InstallApp from '../components/InstallApp';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -76,6 +77,7 @@ const Login = () => {
               Don't have an account? <Link to="/register" style={{ color: 'var(--accent-primary)', textDecoration: 'none' }}>Sign up</Link>
             </p>
           </div>
+          <InstallApp />
         </Card>
       </div>
     </div>

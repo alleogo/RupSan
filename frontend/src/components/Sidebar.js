@@ -9,6 +9,7 @@ import { AuthContext } from '../context/AuthContext';
 import { getImageUrl } from '../utils/api';
 import { useBranding } from '../utils/branding';
 import { getTheme, setTheme } from '../utils/theme';
+import InstallApp from './InstallApp';
 
 // The site's main menu for signed-in users.
 // Wide screens: fixed on the left, can shrink to icons only (remembered on this device).
@@ -119,6 +120,7 @@ const Sidebar = ({ open, onClose }) => {
             </span>
             <FiUser aria-hidden="true" className="sidebar-icon sidebar-profile-icon" />
           </NavLink>
+          <InstallApp variant="sidebar" collapsed={collapsed} onDone={onClose} />
           <button type="button" className="sidebar-link" onClick={toggleTheme} title={tip(theme === 'light' ? 'Dark mode' : 'Light mode')}>
             {theme === 'light' ? <FiMoon aria-hidden="true" className="sidebar-icon" /> : <FiSun aria-hidden="true" className="sidebar-icon" />}
             <span className="sidebar-label">{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>

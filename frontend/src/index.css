@@ -1535,3 +1535,15 @@ p {
   text-decoration: none;
 }
 .yatra-card-requests:hover { text-decoration: underline; }
+
+/* Install app: button on the login page, and the iPhone steps */
+.install-button { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--glass-border); }
+.install-button .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.install-backdrop { position: fixed; inset: 0; z-index: 1200; background: rgba(0,0,0,0.6); display: flex; align-items: flex-end; justify-content: center; padding: 16px; }
+@media (min-width: 600px) { .install-backdrop { align-items: center; } }
+.install-sheet { width: 100%; max-width: 420px; background: var(--bg-secondary); border: 1px solid var(--glass-border); border-radius: var(--radius-lg); padding: 22px; box-shadow: 0 12px 40px rgba(0,0,0,0.3); }
+.install-sheet h2 { margin-bottom: 12px; }
+.install-steps { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 12px; }
+.install-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.install-step-icon { flex: none; width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: rgba(var(--tint-rgb), 0.08); color: var(--accent-primary); font-size: 1.15rem; }
+.install-note { font-size: 0.88rem; margin-bottom: 16px; }

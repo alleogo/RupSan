@@ -37,6 +37,14 @@ const FAQS = [
     <p>The menu shows only what your role can use. You can shrink it to icons with <strong>Collapse</strong>, and switch between light and dark mode at the bottom of it.</p>
   </> },
   { g: 'start', q: 'Someone sent me a Seat Allotment link. Do I need an account?', a: <p>No. A share link opens that yatra's seat sheets view-only, without signing in. If the link stops working, the manager has turned it off or replaced it; ask them for the new one.</p> },
+  { g: 'start', q: 'Can I install RupSan as an app on my phone or computer?', a: <>
+    <p>Yes. It then opens from your home screen or desktop like any other app, full-screen, and always shows the latest version.</p>
+    <ul>
+      <li><strong>Android, or a computer with Chrome or Edge:</strong> choose <strong>Install app</strong> in the menu (or on the login page) and confirm. If you don't see it, use the browser's <strong>⋮</strong> menu › <strong>Install app</strong> (or <strong>Add to Home screen</strong>).</li>
+      <li><strong>iPhone or iPad:</strong> open the site in <strong>Safari</strong>, tap the <strong>Share</strong> button, then <strong>Add to Home Screen</strong>. <strong>Install app</strong> in the menu shows these steps.</li>
+    </ul>
+    <p>The button disappears once the app is installed.</p>
+  </> },
 
   // --- Participants ---
   { g: 'participant', q: "Why can't I enrol in a yatra?", a: <>

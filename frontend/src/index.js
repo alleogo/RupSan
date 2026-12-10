@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
+// Listen for the browser's "install app" offer before anything else loads
+import './utils/install';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 
