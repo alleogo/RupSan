@@ -21,18 +21,21 @@ import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../compo
 import { usePending } from '../context/PendingContext';
 import { useOnChange } from '../utils/refresh';
 
-// Money totals over the registrations log: collected (online + cash), and what's still to be collected.
+// Money totals over the registrations log: the total to be collected (everyone's amount to be paid), what's
+// been collected (online + cash), and what's still to be collected.
 // Someone who has paid more than their amount doesn't reduce what others still owe.
 const RegistrationTotals = ({ list }) => {
-  let online = 0, cash = 0, remaining = 0, owing = 0;
+  let due = 0, online = 0, cash = 0, remaining = 0, owing = 0;
   for (const r of list) {
     const on = Number(r.paidOnline) || 0, ca = Number(r.paidCash) || 0;
-    const left = (Number(r.amountToBePaid) || 0) - on - ca;
-    online += on; cash += ca;
+    const amount = Number(r.amountToBePaid) || 0;
+    const left = amount - on - ca;
+    due += amount; online += on; cash += ca;
     if (left > 0) { remaining += left; owing++; }
   }
   const tiles = [
-    ['Total collection', inr(online + cash), `${list.length} ${list.length === 1 ? 'registration' : 'registrations'}`, 'var(--accent-success)'],
+    ['Total to be collected', inr(due), `${list.length} ${list.length === 1 ? 'registration' : 'registrations'}`, 'var(--text-primary)'],
+    ['Total collection', inr(online + cash), due > 0 ? `${Math.round(((online + cash) / due) * 100)}% of the total` : null, 'var(--accent-success)'],
     ['Online collection', inr(online), null, 'var(--text-primary)'],
     ['Cash collection', inr(cash), null, 'var(--text-primary)'],
     ['Remaining to be collected', inr(remaining), owing ? `from ${owing} ${owing === 1 ? 'person' : 'people'}` : 'Everyone has paid', remaining > 0 ? 'var(--accent-danger)' : 'var(--accent-success)']

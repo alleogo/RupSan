@@ -1519,6 +1519,7 @@ p {
   .reg-totals { grid-template-columns: 1fr 1fr; gap: 10px; }
   .reg-total { padding: 12px; }
   .reg-total-value { font-size: 1.15rem; }
+  .reg-total:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 
 /* Yatra Management: enrolment requests waiting on a yatra card */
