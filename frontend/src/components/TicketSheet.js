@@ -4,6 +4,7 @@ import AllotmentGrid from './AllotmentGrid';
 import TicketDetailsModal from './TicketDetailsModal';
 import Itinerary from './Itinerary';
 import { ticketSheetApi, ticketApi, getMediaUrl } from '../utils/api';
+import { useWhenShownAgain } from '../utils/refresh';
 
 // A yatra's seat allotment and itinerary.
 // Itinerary: day by day; train journeys come from the tickets, other entries are added by managers.
@@ -221,7 +222,7 @@ export const useView = (storageKey) => {
   return [view, change];
 };
 
-const TicketSheet = ({ yatraId, yatraTitle }) => {
+const TicketSheet = ({ yatraId, yatraTitle, active = true }) => {
   const [view, setView] = useView(`seatView:${yatraId}`);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -239,9 +240,11 @@ const TicketSheet = ({ yatraId, yatraTitle }) => {
         setChosenEditors((res.data.editors || []).map(e => e._id));
         setError('');
       })
-      .catch(err => setError(err.response?.data?.message || 'Could not load the seat allotment sheet.'));
+      // A failed refresh keeps what's shown; only a failed first load shows the error
+      .catch(err => setData(d => { if (!d) setError(err.response?.data?.message || 'Could not load the seat allotment sheet.'); return d; }));
   }, [yatraId]);
   useEffect(() => { load(); }, [load]);
+  useWhenShownAgain(active, load);
 
   // Pick up other editors' changes when coming back to the tab
   useEffect(() => {

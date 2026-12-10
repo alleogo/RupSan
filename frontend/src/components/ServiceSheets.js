@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import Button from './Button';
 import MoreMenu from './MoreMenu';
 import { serviceApi } from '../utils/api';
+import { useWhenShownAgain } from '../utils/refresh';
 
 // Services allotment for a yatra, shown as one table like a spreadsheet: a row per service, then
 // Devotee 1, Devotee 2, … (as many columns as the biggest service needs), then its details.
@@ -312,7 +313,7 @@ const ServicesTable = ({ services, canEdit, me, onOpen, onAdd, onEdit, onDelete 
   );
 };
 
-const ServiceSheets = ({ yatraId, yatraTitle, me }) => {
+const ServiceSheets = ({ yatraId, yatraTitle, me, active = true }) => {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -322,8 +323,10 @@ const ServiceSheets = ({ yatraId, yatraTitle, me }) => {
 
   const load = useCallback(() => serviceApi.list(yatraId)
     .then(res => { setData(res.data); setError(''); })
-    .catch(err => setError(err.response?.data?.message || 'Could not load the services.')), [yatraId]);
+    // A failed refresh keeps what's shown; only a failed first load shows the error
+    .catch(err => setData(d => { if (!d) setError(err.response?.data?.message || 'Could not load the services.'); return d; })), [yatraId]);
   useEffect(() => { load(); }, [load]);
+  useWhenShownAgain(active, load);
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', onVisible);

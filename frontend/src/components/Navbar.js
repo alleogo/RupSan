@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FiUser, FiMenu, FiX, FiArrowLeft, FiSun, FiMoon, FiHelpCircle } from 'react-icons/fi';
 import { AuthContext } from '../context/AuthContext';
+import { usePending } from '../context/PendingContext';
 import { getImageUrl } from '../utils/api';
 import { getTheme, setTheme } from '../utils/theme';
 import { useBranding } from '../utils/branding';
@@ -26,6 +27,8 @@ const Navbar = ({ onOpenMenu }) => {
     setMenuOpen(false);
   }, [location.pathname]);
   const { user } = useContext(AuthContext);
+  const { counts } = usePending();
+  const waiting = (counts?.verifications?.count || 0) + (counts?.managers?.count || 0) + (counts?.enrolments?.count || 0);
   
   // The logo shows on the home, login and signup pages; everywhere else a back button takes its place
   const showLogo = ['/', '/login', '/register'].includes(location.pathname);
@@ -41,7 +44,7 @@ const Navbar = ({ onOpenMenu }) => {
     const home = location.pathname === '/';
     return (
       <header className={`topbar${home ? ' topbar-home' : ''}`}>
-        <button type="button" className="topbar-menu" onClick={onOpenMenu} aria-label="Open menu"><FiMenu aria-hidden="true" /></button>
+        <button type="button" className="topbar-menu" onClick={onOpenMenu} aria-label={waiting ? `Open menu (${waiting} requests waiting)` : 'Open menu'}><FiMenu aria-hidden="true" />{waiting > 0 && <span className="topbar-menu-dot" aria-hidden="true" />}</button>
         {home ? (
           <Link to="/" className="topbar-brand">
             <SidebarLogo settings={settings} size={36} />

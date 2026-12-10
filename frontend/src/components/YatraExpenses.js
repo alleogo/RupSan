@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useWhenShownAgain } from '../utils/refresh';
 import { createPortal } from 'react-dom';
 import Button from './Button';
 import MoreMenu from './MoreMenu';
@@ -143,7 +144,7 @@ export const ExpenseFormModal = ({ title, expense, categories, onClose, onSubmit
   );
 };
 
-const YatraExpenses = ({ yatraId, canEdit }) => {
+const YatraExpenses = ({ yatraId, canEdit, active = true }) => {
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -151,14 +152,17 @@ const YatraExpenses = ({ yatraId, canEdit }) => {
   const [grouped, setGrouped] = useState(false);
   const [modal, setModal] = useState(null); // { expense } when open; expense null = new
 
-  useEffect(() => {
+  // quiet: refreshing what's already shown, so a failure keeps the list instead of an error
+  const load = useCallback((quiet = false) => {
     let live = true;
     expenseApi.getAll(yatraId)
-      .then(res => { if (live) setExpenses(res.data.expenses || []); })
-      .catch(err => { if (live) setError(err.response?.data?.message || 'Could not load expenses'); })
+      .then(res => { if (live) { setExpenses(res.data.expenses || []); setError(''); } })
+      .catch(err => { if (live && !quiet) setError(err.response?.data?.message || 'Could not load expenses'); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [yatraId]);
+  useEffect(() => load(), [load]);
+  useWhenShownAgain(active, () => load(true));
 
   // Categories in use, with how many expenses and how much each holds
   const summary = useMemo(() => {

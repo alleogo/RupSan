@@ -58,5 +58,7 @@ const yatraRegistrationSchema = new mongoose.Schema({
 
 // One enrolment per person per yatra (two quick clicks can't make two)
 yatraRegistrationSchema.index({ user: 1, yatra: 1 }, { unique: true });
+// Pending requests per yatra (checked every 30 seconds for the managers' request counts)
+yatraRegistrationSchema.index({ yatra: 1, status: 1 });
 
 module.exports = mongoose.model("YatraRegistration", yatraRegistrationSchema);

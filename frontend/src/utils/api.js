@@ -230,6 +230,11 @@ export const roleRequestApi = {
   revoke: (id, note) => api.post(`/role-request/${id}/revoke`, { note })
 };
 
+// What's waiting for the signed-in person (checked every 30 seconds; see context/PendingContext.js)
+export const pendingApi = {
+  counts: () => api.get('/pending/counts', { processing: false })
+};
+
 export const settingsApi = {
   get: () => api.get('/settings'),
   update: (data) => api.put('/settings', data, {

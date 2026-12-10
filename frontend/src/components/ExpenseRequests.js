@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useWhenShownAgain } from '../utils/refresh';
 import { createPortal } from 'react-dom';
 import Button from './Button';
 import { expenseRequestApi, getMediaUrl } from '../utils/api';
@@ -170,7 +171,7 @@ const RequestCard = ({ request: r, manage, mine, onAction, onResubmit, onWithdra
   );
 };
 
-const ExpenseRequests = ({ yatraId, userId, onCountChange }) => {
+const ExpenseRequests = ({ yatraId, userId, onCountChange, active = true }) => {
   const [requests, setRequests] = useState([]);
   const [can, setCan] = useState({ manage: false, request: false });
   const [loading, setLoading] = useState(true);
@@ -182,14 +183,17 @@ const ExpenseRequests = ({ yatraId, userId, onCountChange }) => {
   const [form, setForm] = useState(null); // { request } — null request = new
   const [action, setAction] = useState(null); // { kind, request }
 
-  useEffect(() => {
+  // quiet: refreshing what's already shown, so a failure keeps the list instead of an error
+  const load = useCallback((quiet = false) => {
     let live = true;
     expenseRequestApi.list(yatraId)
-      .then(res => { if (!live) return; setRequests(res.data.requests || []); setCan(res.data.can || {}); })
-      .catch(err => { if (live) setError(err.response?.data?.message || 'Could not load expense requests'); })
+      .then(res => { if (!live) return; setRequests(res.data.requests || []); setCan(res.data.can || {}); setError(''); })
+      .catch(err => { if (live && !quiet) setError(err.response?.data?.message || 'Could not load expense requests'); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [yatraId]);
+  useEffect(() => load(), [load]);
+  useWhenShownAgain(active, () => load(true));
 
   useEffect(() => {
     if (!loading && onCountChange) onCountChange(requestsNeedingAction(requests, can.manage));

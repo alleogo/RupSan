@@ -78,7 +78,7 @@ const FAQS = [
   { g: 'manager', q: 'My manager account says it is waiting for approval.', a: <p>New manager accounts are approved by the admin of the centre you chose. Until then you can sign in, but you can't create or run yatras.</p> },
   { g: 'manager', q: 'How do I create a yatra?', a: <p>Go to <Link to="/yatra-management">Yatra Management</Link> and create one with its dates, destination and registration fee. Choose which centres can see it. Only people from those centres will find it and can enrol.</p> },
   { g: 'manager', q: 'How do I approve enrolments and record payments?', a: <>
-    <p>Pending enrolments are on the yatra's <strong>Requests</strong> tab, with the payment reference and screenshot. Approve or reject each one.</p>
+    <p>Pending enrolments are on the yatra's <strong>Requests</strong> tab, with the payment reference and screenshot. Approve or reject each one. New requests appear on their own within about 30 seconds, without reloading: the tab shows how many are waiting, <strong>Yatra Management</strong> in the menu shows the total for your yatras, and a short notice pops up.</p>
     <p>Approved people move to the <strong>Registrations Log</strong>, where you record what they've paid. You can also set a different amount for someone, such as a discount. To add someone who enrolled in person, use <strong>+ Add entry</strong>, find their account and fill in the amounts. If someone drops out, use <strong>⋯ › Delete registration</strong> on their row to remove them; they can enrol again later.</p>
     <p>If you change the registration fee, everyone's amount updates, except people you gave a special amount to.</p>
   </> },
@@ -132,7 +132,7 @@ const FAQS = [
   { g: 'manager', q: 'Where is the Delete button?', a: <p>Deleting is tucked into the <strong>⋯</strong> menu so it isn't pressed by accident. To confirm, type the word <strong>Delete</strong>. Only the yatra's main manager or the centre's admin can delete a whole yatra, and deleting can't be undone.</p> },
 
   // --- Centre admins ---
-  { g: 'admin', q: 'Where do I approve people?', a: <p>Your <Link to="/">Dashboard</Link> lists <strong>Pending Participant Verifications</strong> (check their details and Aadhaar card, then verify), <strong>Pending Manager Approvals</strong>, and <strong>Manager Access Requests</strong> from participants who want temporary manager access. You can end temporary access early if needed.</p> },
+  { g: 'admin', q: 'Where do I approve people?', a: <p>Your <Link to="/">Dashboard</Link> lists <strong>Pending Participant Verifications</strong> (check their details and Aadhaar card, then verify), <strong>Pending Manager Approvals</strong>, and <strong>Manager Access Requests</strong> from participants who want temporary manager access. You can end temporary access early if needed. New requests appear on their own within about 30 seconds, with no need to reload: a red count shows on <strong>Dashboard</strong> in the menu, and a short notice pops up at the bottom of the screen.</p> },
   { g: 'admin', q: 'How do I manage my centre\'s members?', a: <p>The <Link to="/users">Users</Link> page lists your centre's members. If someone's details need changing beyond what they can do on their own profile, ask the Super Admin.</p> },
   { g: 'ledger', q: 'How does the Ledger work?', a: <>
     <p>The <Link to="/ledger">Ledger</Link> is your centre's account book: income and expense entries, each with a category and, if added, a payment proof. Filter them, see monthly and category summaries, and download a CSV.</p>

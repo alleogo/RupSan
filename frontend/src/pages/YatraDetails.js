@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -18,11 +18,28 @@ import MoreMenu from '../components/MoreMenu';
 import ConfirmDelete from '../components/ConfirmDelete';
 import ExpenseRequests, { requestsNeedingAction } from '../components/ExpenseRequests';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
+import { usePending } from '../context/PendingContext';
+import { useOnChange } from '../utils/refresh';
+
+const TABS = ['expenses', 'tickets', 'expenseRequests', 'ticketSheet', 'services', 'registrationsLog', 'requests', 'reviews'];
+// Sections that load their own data. Once opened they stay loaded (hidden when another tab is shown),
+// so going back is instant and keeps your place; they refresh quietly each time they're shown again.
+// After the page has loaded, the rest are loaded in the background so the first click is quick too.
+const KEPT = ['expenses', 'expenseRequests', 'ticketSheet', 'services'];
+const Kept = ({ name, activeTab, loaded, children }) => (loaded.has(name)
+  ? <div hidden={activeTab !== name}>{React.cloneElement(children, { active: activeTab === name })}</div>
+  : null);
 
 const YatraDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('expenses'); // 'expenses', 'tickets', 'registrationsLog', 'requests', 'reviews'
+  // A link can open a given tab, e.g. /yatra/:id?tab=requests from the "new enrolment requests" notice
+  const [activeTab, setActiveTab] = useState(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    return TABS.includes(t) ? t : 'expenses';
+  });
+  const [loadedTabs, setLoadedTabs] = useState(() => new Set());
+  useEffect(() => { if (KEPT.includes(activeTab)) setLoadedTabs(s => (s.has(activeTab) ? s : new Set([...s, activeTab]))); }, [activeTab]);
   
   const [yatra, setYatra] = useState(null);
   const [canManage, setCanManage] = useState(false); // from the server: its managers or an admin of the yatra's centre
@@ -131,6 +148,33 @@ const YatraDetails = () => {
 
     fetchData();
   }, [id, user]);
+
+  // Load the other sections in the background once the page is up (when the browser is idle)
+  useEffect(() => {
+    if (loading || !yatra) return undefined;
+    const go = () => setLoadedTabs(s => new Set([...s, ...KEPT]));
+    if (window.requestIdleCallback) {
+      const h = window.requestIdleCallback(go, { timeout: 2500 });
+      return () => window.cancelIdleCallback(h);
+    }
+    const t = setTimeout(go, 1200);
+    return () => clearTimeout(t);
+  }, [loading, yatra]);
+
+  // New enrolment requests (or my own enrolment being approved) show up without reloading: the pending
+  // counts are checked every 30 seconds, and these lists are fetched again when they change.
+  const { counts, refresh: refreshPending } = usePending();
+  const reloadRegistrations = useCallback(() => {
+    registrationApi.getAll(id, { status: 'Pending' }).then(res => res.data.success && setRequests(res.data.registrations)).catch(() => {});
+    registrationApi.getAll(id, { status: 'Approved' }).then(res => res.data.success && setRegistrationsLog(res.data.registrations)).catch(() => {});
+  }, [id]);
+  useOnChange(counts && canManage ? (counts.enrolments?.byYatra?.[id]?.stamp || 'none') : null, reloadRegistrations);
+  useOnChange(counts ? (counts.me?.enrolments?.[id] || 'none') : null, () => {
+    registrationApi.myStatus(id).then(res => {
+      const reg = res.data.success ? res.data.registration : null;
+      setMyRegStatus(reg); setMyRegDetails(reg);
+    }).catch(() => {});
+  });
 
   /* --- Ticket Handlers --- */
   // What was read from a ticket's PDF, for the Tickets tab
@@ -265,8 +309,9 @@ const YatraDetails = () => {
     try {
       const res = await registrationApi.approve(reg._id, 'Approve');
       if (res.data.success) {
-        setRequests(requests.filter(r => r._id !== reg._id));
-        setRegistrationsLog([...registrationsLog, res.data.registration]);
+        setRequests(list => list.filter(r => r._id !== reg._id));
+        setRegistrationsLog(list => [...list, res.data.registration]);
+        refreshPending();
       }
     } catch (error) {
       alert("Failed to approve registration");
@@ -278,7 +323,8 @@ const YatraDetails = () => {
     try {
       const res = await registrationApi.approve(reg._id, 'Reject');
       if (res.data.success) {
-        setRequests(requests.filter(r => r._id !== reg._id));
+        setRequests(list => list.filter(r => r._id !== reg._id));
+        refreshPending();
       }
     } catch (error) {
       alert("Failed to reject registration");
@@ -552,17 +598,20 @@ const YatraDetails = () => {
             <Button variant={activeTab === 'services' ? 'primary' : 'default'} onClick={() => setActiveTab('services')} style={{ width: 'auto' }}>Services</Button>
             <Button variant={activeTab === 'registrationsLog' ? 'primary' : 'default'} onClick={() => setActiveTab('registrationsLog')} style={{ width: 'auto' }}>Registrations Log</Button>
             {isYatraOwner && (
-              <Button variant={activeTab === 'requests' ? 'primary' : 'default'} onClick={() => setActiveTab('requests')} style={{ width: 'auto' }}>Requests</Button>
+              <Button variant={activeTab === 'requests' ? 'primary' : 'default'} onClick={() => setActiveTab('requests')} style={{ width: 'auto' }}>
+                Requests{requests.length > 0 && <span className="tab-count" aria-label={requests.length + ' waiting'}>{requests.length}</span>}
+              </Button>
             )}
             <Button variant={activeTab === 'reviews' ? 'primary' : 'default'} onClick={() => setActiveTab('reviews')} style={{ width: 'auto' }}>Reviews</Button>
           </div>
 
           <Card>
-            {activeTab === 'expenses' && <YatraExpenses yatraId={id} canEdit={isYatraOwner} />}
-            {activeTab === 'expenseRequests' && <ExpenseRequests yatraId={id} userId={user?.id || user?._id} onCountChange={setExpenseReqCount} />}
-
-            {activeTab === 'ticketSheet' && <TicketSheet yatraId={id} yatraTitle={yatra.title} />}
-            {activeTab === 'services' && <ServiceSheets yatraId={id} yatraTitle={yatra.title} me={user?.id || user?._id} />}
+            <Kept name="expenses" activeTab={activeTab} loaded={loadedTabs}><YatraExpenses yatraId={id} canEdit={isYatraOwner} /></Kept>
+            {(isYatraOwner || myRegStatus?.status === 'Approved') && (
+              <Kept name="expenseRequests" activeTab={activeTab} loaded={loadedTabs}><ExpenseRequests yatraId={id} userId={user?.id || user?._id} onCountChange={setExpenseReqCount} /></Kept>
+            )}
+            <Kept name="ticketSheet" activeTab={activeTab} loaded={loadedTabs}><TicketSheet yatraId={id} yatraTitle={yatra.title} /></Kept>
+            <Kept name="services" activeTab={activeTab} loaded={loadedTabs}><ServiceSheets yatraId={id} yatraTitle={yatra.title} me={user?.id || user?._id} /></Kept>
 
             {activeTab === 'tickets' && isYatraOwner && (
               <div>
@@ -713,9 +762,15 @@ const YatraDetails = () => {
           </div>
           
           <Card>
-            {activeTab === 'ticketSheet' && <TicketSheet yatraId={id} yatraTitle={yatra.title} />}
-            {activeTab === 'services' && <ServiceSheets yatraId={id} yatraTitle={yatra.title} me={user?.id || user?._id} />}
-            {activeTab === 'expenseRequests' && <ExpenseRequests yatraId={id} userId={user?.id || user?._id} onCountChange={setExpenseReqCount} />}
+            {(myRegStatus?.status === 'Approved' || user?.role === 'SuperAdmin') && (
+              <>
+                <Kept name="ticketSheet" activeTab={activeTab} loaded={loadedTabs}><TicketSheet yatraId={id} yatraTitle={yatra.title} /></Kept>
+                <Kept name="services" activeTab={activeTab} loaded={loadedTabs}><ServiceSheets yatraId={id} yatraTitle={yatra.title} me={user?.id || user?._id} /></Kept>
+              </>
+            )}
+            {myRegStatus?.status === 'Approved' && (
+              <Kept name="expenseRequests" activeTab={activeTab} loaded={loadedTabs}><ExpenseRequests yatraId={id} userId={user?.id || user?._id} onCountChange={setExpenseReqCount} /></Kept>
+            )}
             {activeTab === 'reviews' && (
               <div>
                 <h2 style={{ marginBottom: '16px' }}>Yatra Reviews</h2>

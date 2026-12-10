@@ -141,11 +141,18 @@ exports.getSheet = async (req, res) => {
     try {
         const yatra = await loadYatra(req, res);
         if (!yatra) return;
-        const sheet = await TicketSheet.findOne({ yatra: yatra._id }).populate("allottedBy", "firstName lastName").populate("editors", PERSON);
+        // Independent lookups run together; the suggestions are fetched up front for the yatra's managers
+        // (who can always edit) and afterwards only for the sheet's other editors.
+        const approvedRegs = () => YatraRegistration.find({ yatra: yatra._id, status: "Approved" }).populate("user", "firstName lastName");
+        const manages = canManageYatra(req.user, yatra);
+        const [sheet, tickets, managerRegs] = await Promise.all([
+            TicketSheet.findOne({ yatra: yatra._id }).populate("allottedBy", "firstName lastName").populate("editors", PERSON),
+            Ticket.find({ yatra: yatra._id }).select("name from to ticketFile details createdAt").sort({ createdAt: 1 }),
+            manages ? approvedRegs() : null
+        ]);
         const access = await accessFor(req.user, yatra, sheet);
         if (!access.view) return res.status(403).json({ success: false, message: "The seat allotment sheet is for participants approved for this yatra" });
 
-        const tickets = await Ticket.find({ yatra: yatra._id }).select("name from to ticketFile details createdAt").sort({ createdAt: 1 });
         const { journeys, needsDetails } = buildJourneys(tickets);
         const out = {
             success: true, journeys, legacy: legacyOf(sheet), can: access, ...updatedInfo(sheet),
@@ -170,7 +177,7 @@ exports.getSheet = async (req, res) => {
         }
         if (access.edit) {
             // Names to suggest in "Allotted to": the yatra's approved participants
-            const regs = await YatraRegistration.find({ yatra: yatra._id, status: "Approved" }).populate("user", "firstName lastName");
+            const regs = managerRegs || await approvedRegs();
             out.suggestions = [...new Set(regs.map(r => r.user && `${r.user.firstName} ${r.user.lastName || ""}`.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
         }
         return res.status(200).json(out);

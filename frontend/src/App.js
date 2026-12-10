@@ -17,6 +17,7 @@ import PublicTicketSheet from './pages/PublicTicketSheet';
 import Help from './pages/Help';
 import ForgotPassword from './pages/ForgotPassword';
 import { AuthProvider, AuthContext } from './context/AuthContext';
+import { PendingProvider } from './context/PendingContext';
 import BackgroundDesign from './components/BackgroundDesign';
 import ProcessingPopup from './components/ProcessingPopup';
 import './index.css';
@@ -65,7 +66,9 @@ function App() {
   return (
     <AuthProvider>
       <Router>
-        <AppContent />
+        <PendingProvider>
+          <AppContent />
+        </PendingProvider>
       </Router>
     </AuthProvider>
   );

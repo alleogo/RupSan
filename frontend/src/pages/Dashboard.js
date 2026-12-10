@@ -10,6 +10,8 @@ import AadharCardLink from '../components/AadharCardLink';
 import SuperAdminHome from '../components/SuperAdminHome';
 import { canManageYatra, visibilityLabel, managerNames } from '../utils/yatraAccess';
 import { YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
+import { usePending } from '../context/PendingContext';
+import { useOnChange } from '../utils/refresh';
 
 const Dashboard = () => {
   const [ledgerSummary, setLedgerSummary] = useState({ totalIncome: 0, totalExpense: 0, balance: 0 });
@@ -57,17 +59,30 @@ const Dashboard = () => {
     fetchData();
   }, [user, navigate]);
 
+  // New verification or manager requests (or my enrolments changing) show up without reloading:
+  // the pending counts are checked every 30 seconds, and the lists are fetched again when they change.
+  const { counts, refresh: refreshPending } = usePending();
+  const adminStamp = user?.role === 'Admin' && counts ? `${counts.verifications?.stamp}|${counts.managers?.stamp}` : null;
+  useOnChange(adminStamp, () => {
+    userApi.getUnverified().then(res => res.data.success && setUnverifiedUsers(res.data.users)).catch(() => {});
+    authApi.getPendingManagers().then(res => res.data.success && setPendingManagers(res.data.managers)).catch(() => {});
+  });
+  const myStamp = user?.role === 'Participant' && counts ? JSON.stringify(counts.me?.enrolments || {}) : null;
+  useOnChange(myStamp, () => {
+    registrationApi.myRegistrations().then(res => res.data.success && setMyRegistrations(res.data.registrations)).catch(() => {});
+  });
+
   const handleVerifyUser = async (userId, action) => {
     try {
       const res = await userApi.verify(userId, action);
-      if (res.data.success) setUnverifiedUsers(unverifiedUsers.filter(u => u._id !== userId));
+      if (res.data.success) { setUnverifiedUsers(list => list.filter(u => u._id !== userId)); refreshPending(); }
     } catch { alert("Failed to update user"); }
   };
 
   const handleApproveManager = async (managerId, action) => {
     try {
       const res = await authApi.approveManager(managerId, action);
-      if (res.data.success) setPendingManagers(pendingManagers.filter(m => m._id !== managerId));
+      if (res.data.success) { setPendingManagers(list => list.filter(m => m._id !== managerId)); refreshPending(); }
     } catch { alert("Failed to update manager"); }
   };
 

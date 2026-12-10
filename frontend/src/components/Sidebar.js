@@ -4,6 +4,7 @@ import {
   FiHome, FiMap, FiClock, FiBookOpen, FiCompass, FiMapPin, FiUsers, FiUser,
   FiLogOut, FiSun, FiMoon, FiChevronsLeft, FiChevronsRight, FiX, FiHelpCircle
 } from 'react-icons/fi';
+import { usePending } from '../context/PendingContext';
 import { AuthContext } from '../context/AuthContext';
 import { getImageUrl } from '../utils/api';
 import { useBranding } from '../utils/branding';
@@ -29,6 +30,7 @@ const roleLabel = (role) => (role === 'SuperAdmin' ? 'Super Admin' : role);
 
 const Sidebar = ({ open, onClose }) => {
   const { user, logout } = useContext(AuthContext);
+  const { counts } = usePending();
   const navigate = useNavigate();
   const settings = useBranding();
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -56,9 +58,12 @@ const Sidebar = ({ open, onClose }) => {
   if (!user) return null;
 
   const isStaff = user.role === 'Manager' || user.role === 'Admin';
+  // Requests waiting: verifications and manager approvals are on the Dashboard, enrolment requests on the yatras
+  const dashboardCount = (counts?.verifications?.count || 0) + (counts?.managers?.count || 0);
+  const enrolmentCount = counts?.enrolments?.count || 0;
   const links = [
-    { to: '/', label: 'Dashboard', icon: FiHome, end: true },
-    isStaff && { to: '/yatra-management', label: 'Yatra Management', icon: FiMap },
+    { to: '/', label: 'Dashboard', icon: FiHome, end: true, badge: dashboardCount, badgeLabel: dashboardCount === 1 ? 'request waiting' : 'requests waiting' },
+    isStaff && { to: '/yatra-management', label: 'Yatra Management', icon: FiMap, badge: enrolmentCount, badgeLabel: enrolmentCount === 1 ? 'enrolment request waiting' : 'enrolment requests waiting' },
     { to: '/previous-yatras', label: 'Previous Yatras', icon: FiClock },
     user.accountLevel && { to: '/ledger', label: 'Ledger', icon: FiBookOpen },
     user.role === 'SuperAdmin' && { to: '/all-yatras', label: 'Yatras', icon: FiCompass },
@@ -94,11 +99,12 @@ const Sidebar = ({ open, onClose }) => {
         </div>
 
         <nav className="sidebar-nav">
-          {links.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} onClick={onClose} title={tip(label)}
+          {links.map(({ to, label, icon: Icon, end, badge, badgeLabel }) => (
+            <NavLink key={to} to={to} end={end} onClick={onClose} title={tip(badge ? `${label} (${badge} ${badgeLabel})` : label)}
               className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               <Icon aria-hidden="true" className="sidebar-icon" />
               <span className="sidebar-label">{label}</span>
+              {badge > 0 && <span className="sidebar-badge" aria-label={`${badge} ${badgeLabel}`}>{badge > 99 ? '99+' : badge}</span>}
             </NavLink>
           ))}
         </nav>
