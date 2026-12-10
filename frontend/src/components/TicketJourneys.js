@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import Button from './Button';
 import MoreMenu from './MoreMenu';
 import { getMediaUrl } from '../utils/api';
@@ -97,6 +97,38 @@ const TicketRow = ({ ticket, canEdit, onEdit, onDetails, onDelete, onRead, inJou
   );
 };
 
+// "Cancelled tickets" for one journey: a whole number managers can edit, saved when they leave the box or press Enter
+const CancelledField = ({ journeyKey, value, canEdit, onSave }) => {
+  const [text, setText] = useState(String(value || 0));
+  const [state, setState] = useState('');          // '' | 'saving' | 'saved' | error message
+  useEffect(() => { setText(String(value || 0)); }, [value]);
+  const id = `cancelled-${journeyKey.replace(/[^\w-]/g, '_')}`;
+  const save = async () => {
+    const t = text.trim() === '' ? '0' : text.trim();
+    if (!/^\d{1,4}$/.test(t)) { setState('Enter a whole number from 0 to 9999'); return; }
+    const n = Number(t);
+    setText(String(n));
+    if (n === (value || 0)) { setState(''); return; }
+    setState('saving');
+    try { await onSave(journeyKey, n); setState('saved'); }
+    catch (err) { setState(err.response?.data?.message || 'Could not save. Try again.'); }
+  };
+  return (
+    <div className="journey-cancelled">
+      <label htmlFor={id}>Cancelled tickets</label>
+      {canEdit ? (
+        <input id={id} className="input-field" type="number" inputMode="numeric" min="0" max="9999" step="1" value={text}
+          onChange={e => { setText(e.target.value); setState(''); }}
+          onBlur={save}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } if (e.key === 'Escape') { setText(String(value || 0)); setState(''); } }} />
+      ) : <strong>{value || 0}</strong>}
+      {state === 'saving' && <span className="journey-cancelled-note">Saving…</span>}
+      {state === 'saved' && <span className="journey-cancelled-note ok">✓ Saved</span>}
+      {state && state !== 'saving' && state !== 'saved' && <span role="alert" className="journey-cancelled-note bad">{state}</span>}
+    </div>
+  );
+};
+
 const Table = ({ children }) => (
   <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
     <thead>
@@ -108,7 +140,7 @@ const Table = ({ children }) => (
   </table></div>
 );
 
-const TicketJourneys = ({ tickets, canEdit, onEdit, onDetails, onDelete, onRead }) => {
+const TicketJourneys = ({ tickets, cancelled = {}, onCancelledChange, canEdit, onEdit, onDetails, onDelete, onRead }) => {
   const { journeys, loose } = useMemo(() => groupByJourney(tickets), [tickets]);
   const rowProps = { canEdit, onEdit, onDetails, onDelete, onRead };
   if (!tickets.length) return <p style={{ color: 'var(--text-secondary)' }}>No tickets added yet. Upload the e-ticket PDFs: each train journey gets an entry here with all its tickets.</p>;
@@ -123,8 +155,12 @@ const TicketJourneys = ({ tickets, canEdit, onEdit, onDetails, onDelete, onRead 
             <span className="journey-meta">
               {[day(j.journeyOn) || j.journeyDate, j.departure && `departs ${j.departure}`, time(j.arrival) && `arrives ${time(j.arrival)}`, j.classes.join(', ')].filter(Boolean).join(' · ')}
             </span>
-            <span className="journey-count">{j.tickets.length} ticket{j.tickets.length === 1 ? '' : 's'} · {j.passengers} passenger{j.passengers === 1 ? '' : 's'}</span>
+            <span className="journey-count">
+              {j.tickets.length} ticket{j.tickets.length === 1 ? '' : 's'} · {j.passengers} passenger{j.passengers === 1 ? '' : 's'}
+              {cancelled[j.key] > 0 && <span className="journey-cancelled-count"> · {cancelled[j.key]} cancelled</span>}
+            </span>
           </summary>
+          <CancelledField journeyKey={j.key} value={cancelled[j.key] || 0} canEdit={canEdit && Boolean(onCancelledChange)} onSave={onCancelledChange} />
           <Table>{j.tickets.map(t => <TicketRow key={t._id} ticket={t} inJourney {...rowProps} />)}</Table>
         </details>
       ))}

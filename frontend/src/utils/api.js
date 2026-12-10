@@ -165,6 +165,7 @@ export const transactionApi = {
 
 export const ticketApi = {
   getAll: (yatraId) => api.get(`/ticket/${yatraId}`),
+  setCancelled: (yatraId, key, count) => api.put(`/ticket/cancelled/${yatraId}`, { key, count }, { processing: false }), // per journey
   add: (data) => api.post('/ticket/add', data),
   update: (id, data) => api.put(`/ticket/${id}`, data),
   delete: (id) => api.delete(`/ticket/${id}`),

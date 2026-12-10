@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const cloudinary = require("cloudinary").v2;
 const Ticket = require("../models/Ticket");
+const TicketSheet = require("../models/TicketSheet");
 const { loadManageableYatra } = require("../utils/yatraAccess");
 const uploadImageToCloudinary = require("../utils/cloudinaryUploader");
 const { readTickets, readTicketsFile, toDate } = require("../utils/ticketReader");
@@ -164,8 +165,41 @@ exports.getYatraTickets = async (req, res) => {
         // (Participants see their seats on the Seat Allotment sheet.)
         const { yatraId } = req.params;
         if (!(await loadManageableYatra(req, res, yatraId))) return;
-        const tickets = await Ticket.find({ yatra: yatraId });
-        return res.status(200).json({ success: true, tickets });
+        const [tickets, sheet] = await Promise.all([
+            Ticket.find({ yatra: yatraId }),
+            TicketSheet.findOne({ yatra: yatraId }).select("cancelledTickets").lean()
+        ]);
+        return res.status(200).json({ success: true, tickets, cancelled: cancelledMap(sheet) });
+    } catch (error) {
+        return fail(res, error);
+    }
+};
+
+const cancelledMap = (sheet) => Object.fromEntries(((sheet && sheet.cancelledTickets) || []).map(c => [c.key, c.count]));
+
+// Number of cancelled tickets for one journey (a whole number, 0 clears it)
+exports.setCancelled = async (req, res) => {
+    try {
+        const { yatraId } = req.params;
+        if (!(await loadManageableYatra(req, res, yatraId))) return;
+        const key = typeof req.body.key === "string" ? req.body.key.trim() : "";
+        const count = Number(req.body.count);
+        if (!key || key.length > 200) throw bad("Which journey is this for?");
+        if (!Number.isInteger(count) || count < 0 || count > 9999) throw bad("Cancelled tickets must be a whole number from 0 to 9999");
+        let sheet = await TicketSheet.findOne({ yatra: yatraId });
+        if (!sheet) sheet = new TicketSheet({ yatra: yatraId });
+        const list = sheet.cancelledTickets.filter(c => c.key !== key);
+        if (count > 0) list.push({ key, count });
+        sheet.cancelledTickets = list;
+        try { await sheet.save(); }
+        catch (error) {
+            if (error.code !== 11000) throw error;
+            // Created by someone else at the same moment: apply to theirs
+            sheet = await TicketSheet.findOne({ yatra: yatraId });
+            sheet.cancelledTickets = sheet.cancelledTickets.filter(c => c.key !== key).concat(count > 0 ? [{ key, count }] : []);
+            await sheet.save();
+        }
+        return res.status(200).json({ success: true, cancelled: cancelledMap(sheet), message: "Saved" });
     } catch (error) {
         return fail(res, error);
     }

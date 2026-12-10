@@ -29,6 +29,7 @@ const YatraDetails = () => {
   const [canDelete, setCanDelete] = useState(false); // co-managers manage but can't delete
   const [isManagersOpen, setManagersOpen] = useState(false);
   const [tickets, setTickets] = useState([]);
+  const [cancelledTickets, setCancelledTickets] = useState({});   // journey key -> number cancelled
   const [registrationsLog, setRegistrationsLog] = useState([]);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [ticketToDelete, setTicketToDelete] = useState(null);
@@ -118,7 +119,7 @@ const YatraDetails = () => {
           setMyRegDetails(reg); // store full details for financial display
         }
 
-        if (tickRes?.data.success) setTickets(tickRes.data.tickets);
+        if (tickRes?.data.success) { setTickets(tickRes.data.tickets); setCancelledTickets(tickRes.data.cancelled || {}); }
         if (logRes?.data.success) setRegistrationsLog(logRes.data.registrations);
         if (reqRes?.data.success) setRequests(reqRes.data.registrations);
       } catch (error) {
@@ -572,6 +573,11 @@ const YatraDetails = () => {
                 {ticketNotice && <p role="status" style={{ fontSize: '0.9rem', marginBottom: '14px', color: 'var(--text-primary)' }}>{ticketNotice}</p>}
                 
                 <TicketJourneys tickets={tickets} canEdit={isYatraOwner}
+                  cancelled={cancelledTickets}
+                  onCancelledChange={async (key, count) => {
+                    const res = await ticketApi.setCancelled(id, key, count);
+                    setCancelledTickets(res.data.cancelled || {});
+                  }}
                   onEdit={(t) => { setEditTicketData(t); setEditTicketModalOpen(true); }}
                   onDetails={setTicketDetailsFor}
                   onDelete={setTicketToDelete}

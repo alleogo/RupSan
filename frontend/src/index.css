@@ -1457,3 +1457,12 @@ p {
 .svc-table .svc-add { background: none; border: 1px dashed var(--border-color); border-radius: 6px; padding: 2px 8px; font: inherit; font-size: 0.8rem; color: var(--accent-primary); cursor: pointer; }
 .svc-table .svc-name-in { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Tickets tab: cancelled tickets for a journey */
+.journey-cancelled { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border-color); font-size: 0.9rem; }
+.journey-cancelled label { font-weight: 600; color: var(--text-primary); }
+.journey-cancelled input { width: 90px; padding: 6px 10px; font-variant-numeric: tabular-nums; }
+.journey-cancelled-note { font-size: 0.85rem; color: var(--text-secondary); }
+.journey-cancelled-note.ok { color: var(--accent-success); }
+.journey-cancelled-note.bad { color: var(--accent-danger); }
+.journey-cancelled-count { color: var(--accent-danger); }

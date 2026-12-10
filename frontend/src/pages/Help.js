@@ -100,6 +100,7 @@ const FAQS = [
     <p>On the <strong>Tickets</strong> tab, press <strong>+ Add Ticket</strong> and upload the IRCTC e-ticket <strong>PDF</strong>.</p>
     <p>The app reads the train, PNR, journey, and every passenger's name with their coach, seat and berth. From and To are filled in for you if you leave them empty.</p>
     <p>The Tickets tab lists one entry per <strong>journey</strong> (train, from, to and date), made from what's read off the tickets. Each journey holds all its tickets, with their PNRs and passengers. Tickets that couldn't be read are under <strong>Not on a journey yet</strong>; fix them with <strong>⋯ › Ticket details</strong>.</p>
+    <p>Each journey also has a <strong>Cancelled tickets</strong> box. Type the number of tickets cancelled for that journey; it saves when you press Enter or click away, and shows in the journey's heading.</p>
     <p>One PDF can hold several tickets, for example a group booked as many PNRs and saved together. Each PNR is added as its own ticket, all sharing the file.</p>
     <p>A ticket that's a picture inside the PDF (a screenshot or scan pasted in) is read straight after the upload, a few seconds per picture, but less reliably: check its names and seats, which are marked <em>Read from a picture</em>. A picture that can't be read is listed at the top of the Seat Allotment tab so you can type it in. Uploads can be up to 4 MB. Photos uploaded as image files (not PDFs) are stored but not read; type their details in with <strong>⋯ › Ticket details</strong>.</p>
   </> },

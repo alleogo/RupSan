@@ -25,6 +25,13 @@ const itineraryItemSchema = new mongoose.Schema({
     details: { type: String, default: "", trim: true, maxlength: 1000 }
 });
 
+// Cancelled tickets typed in by a manager for each journey on the Tickets tab.
+// key = "trainNumber|FROM|TO|journeyDate", the same key the Tickets tab groups tickets by.
+const cancelledSchema = new mongoose.Schema({
+    key: { type: String, required: true, maxlength: 200 },
+    count: { type: Number, required: true, min: 0, max: 9999 }
+}, { _id: false });
+
 const ticketSheetSchema = new mongoose.Schema({
     yatra: {
         type: mongoose.Schema.Types.ObjectId,
@@ -43,6 +50,7 @@ const ticketSheetSchema = new mongoose.Schema({
         index: { unique: true, partialFilterExpression: { shareToken: { $type: "string" } } }
     },
     itinerary: [itineraryItemSchema],
+    cancelledTickets: [cancelledSchema],
     // Bumped on every save of the old hand-typed sheet
     version: { type: Number, default: 0 },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
