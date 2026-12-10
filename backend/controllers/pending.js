@@ -8,7 +8,10 @@ const YatraRegistration = require("../models/YatraRegistration");
 // requests appear without reloading the page:
 //   verifications  participants of my centre waiting to be verified   (centre admins)
 //   managers       managers of my centre waiting for approval          (centre admins)
-//   enrolments     enrolment requests waiting in yatras I manage, per yatra
+//   enrolments     enrolment requests waiting, per yatra I can manage (so open pages refresh). The total
+//                  (the Yatra Management badge) only counts active yatras I'm a manager or co-manager of, the
+//                  ones listed under my yatras there: not finished yatras, and not other managers' yatras that
+//                  I can also handle as a centre admin.
 //   me             my own role and statuses, and my enrolments, so my page updates when someone acts on them
 // Each count comes with a "stamp" (count and latest change), so lists also refresh when one request is
 // handled and another arrives between two checks.
@@ -40,7 +43,7 @@ exports.counts = async (req, res) => {
             User.findById(user.id).select("role status verificationStatus updatedAt").lean(),
             isAdmin ? summary(User, { role: "Participant", verificationStatus: "Pending", centreId: centre }) : null,
             isAdmin ? summary(User, { role: "Manager", status: "Pending", centreId: centre }) : null,
-            staff ? Yatra.find(managedYatraFilter(user)).distinct("_id") : [],
+            staff ? Yatra.find(managedYatraFilter(user)).select("createdBy managers status").lean() : [],
             YatraRegistration.find({ user: user.id }).select("yatra status").lean()
         ]);
         if (!me) return res.status(401).json({ success: false, message: "Please log in again" });
@@ -48,12 +51,17 @@ exports.counts = async (req, res) => {
         let enrolments = { count: 0, byYatra: {} };
         if (yatraIds.length) {
             const rows = await YatraRegistration.aggregate([
-                { $match: { yatra: { $in: yatraIds }, status: "Pending" } },
+                { $match: { yatra: { $in: yatraIds.map(y => y._id) }, status: "Pending" } },
                 { $group: { _id: "$yatra", n: { $sum: 1 }, last: { $max: "$updatedAt" } } }
             ]);
+            const mine = new Set(yatraIds
+                .filter(y => ["Upcoming", "Ongoing"].includes(y.status) &&
+                    (String(y.createdBy) === String(user.id) || (y.managers || []).some(m => String(m) === String(user.id))))
+                .map(y => String(y._id)));
+            const byYatra = Object.fromEntries(rows.map(r => [String(r._id), { count: r.n, stamp: stampOf(r.n, r.last), mine: mine.has(String(r._id)) }]));
             enrolments = {
-                count: rows.reduce((t, r) => t + r.n, 0),
-                byYatra: Object.fromEntries(rows.map(r => [String(r._id), { count: r.n, stamp: stampOf(r.n, r.last) }]))
+                count: Object.values(byYatra).reduce((t, v) => t + (v.mine ? v.count : 0), 0),
+                byYatra
             };
         }
 

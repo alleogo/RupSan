@@ -1485,3 +1485,52 @@ p {
 @keyframes pending-in { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-width: 600px) { .pending-toast { left: 16px; right: 16px; bottom: 16px; } }
 @media (prefers-reduced-motion: reduce) { .pending-toast { animation: none; } }
+
+/* Registrations log: money totals above the table */
+.reg-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.reg-total {
+  padding: 14px 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: rgba(var(--tint-rgb), 0.04);
+  min-width: 0;
+}
+.reg-total-label {
+  font-size: 0.82rem;
+  margin-bottom: 4px;
+}
+.reg-total-value {
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.reg-total-sub {
+  font-size: 0.78rem;
+  margin-top: 3px;
+}
+@media (max-width: 600px) {
+  .reg-totals { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .reg-total { padding: 12px; }
+  .reg-total-value { font-size: 1.15rem; }
+}
+
+/* Yatra Management: enrolment requests waiting on a yatra card */
+.yatra-card-requests {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent-danger);
+  text-decoration: none;
+}
+.yatra-card-requests:hover { text-decoration: underline; }

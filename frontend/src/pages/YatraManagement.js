@@ -7,8 +7,10 @@ import { yatraApi, getImageUrl } from '../utils/api';
 import VisibilityPicker from '../components/VisibilityPicker';
 import { canManageYatra, isYatraManager, userCentreId, visibilityLabel, managerNames } from '../utils/yatraAccess';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
+import { usePending } from '../context/PendingContext';
 
 const YatraManagement = () => {
+  const { counts } = usePending();
   const [yatras, setYatras] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -86,6 +88,8 @@ const YatraManagement = () => {
     const statusColor = yatra.status === 'Ongoing' ? 'var(--accent-success)' : 'var(--accent-primary)';
     const statusBg = yatra.status === 'Ongoing' ? 'rgba(16,185,129,0.15)' : 'rgba(212,175,55,0.15)';
 
+    const waiting = canManageYatra(user, yatra) ? counts?.enrolments?.byYatra?.[yatra._id]?.count || 0 : 0;
+
     let buttonText = 'View Yatra';
     if (canManageYatra(user, yatra)) buttonText = 'Manage Details';
     else if (user?.role === 'Manager' || user?.role === 'Admin') buttonText = 'Open details';
@@ -116,6 +120,11 @@ const YatraManagement = () => {
             </p>
           )}
           <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '3px' }}>🌐 {visibilityLabel(yatra)}</p>
+          {waiting > 0 && (
+            <Link to={`/yatra/${yatra._id}?tab=requests`} className="yatra-card-requests">
+              {waiting} enrolment {waiting === 1 ? 'request' : 'requests'} waiting
+            </Link>
+          )}
           <div style={{ marginTop: '14px' }}>
             <Link to={`/yatra/${yatra._id}`} style={{ textDecoration: 'none' }}>
               <Button variant="primary">{buttonText}</Button>

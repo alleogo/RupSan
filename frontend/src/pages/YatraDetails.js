@@ -13,13 +13,42 @@ import TicketSheet from '../components/TicketSheet';
 import ServiceSheets from '../components/ServiceSheets';
 import TicketDetailsModal from '../components/TicketDetailsModal';
 import TicketJourneys from '../components/TicketJourneys';
-import YatraExpenses from '../components/YatraExpenses';
+import YatraExpenses, { inr } from '../components/YatraExpenses';
 import MoreMenu from '../components/MoreMenu';
 import ConfirmDelete from '../components/ConfirmDelete';
 import ExpenseRequests, { requestsNeedingAction } from '../components/ExpenseRequests';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 import { usePending } from '../context/PendingContext';
 import { useOnChange } from '../utils/refresh';
+
+// Money totals over the registrations log: collected (online + cash), and what's still to be collected.
+// Someone who has paid more than their amount doesn't reduce what others still owe.
+const RegistrationTotals = ({ list }) => {
+  let online = 0, cash = 0, remaining = 0, owing = 0;
+  for (const r of list) {
+    const on = Number(r.paidOnline) || 0, ca = Number(r.paidCash) || 0;
+    const left = (Number(r.amountToBePaid) || 0) - on - ca;
+    online += on; cash += ca;
+    if (left > 0) { remaining += left; owing++; }
+  }
+  const tiles = [
+    ['Total collection', inr(online + cash), `${list.length} ${list.length === 1 ? 'registration' : 'registrations'}`, 'var(--accent-success)'],
+    ['Online collection', inr(online), null, 'var(--text-primary)'],
+    ['Cash collection', inr(cash), null, 'var(--text-primary)'],
+    ['Remaining to be collected', inr(remaining), owing ? `from ${owing} ${owing === 1 ? 'person' : 'people'}` : 'Everyone has paid', remaining > 0 ? 'var(--accent-danger)' : 'var(--accent-success)']
+  ];
+  return (
+    <div className="reg-totals">
+      {tiles.map(([label, value, sub, color]) => (
+        <div key={label} className="reg-total">
+          <p className="reg-total-label">{label}</p>
+          <p className="reg-total-value" style={{ color }}>{value}</p>
+          {sub && <p className="reg-total-sub">{sub}</p>}
+        </div>
+      ))}
+    </div>
+  );
+};
 
 const TABS = ['expenses', 'tickets', 'expenseRequests', 'ticketSheet', 'services', 'registrationsLog', 'requests', 'reviews'];
 // Sections that load their own data. Once opened they stay loaded (hidden when another tab is shown),
@@ -647,6 +676,7 @@ const YatraDetails = () => {
                   <h2>Registrations Log</h2>
                   {isYatraOwner && <Button style={{ width: 'auto' }} onClick={() => setAddRegOpen(true)}>+ Add entry</Button>}
                 </div>
+                <RegistrationTotals list={registrationsLog} />
                 <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>

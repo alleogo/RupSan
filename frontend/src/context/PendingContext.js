@@ -38,7 +38,7 @@ export const PendingProvider = ({ children }) => {
       const grew = (a, b) => (b?.count || 0) > (a?.count || 0);
       if (grew(old.verifications, next.verifications)) news.push({ text: plural(next.verifications.count - (old.verifications?.count || 0), 'verification request', 'verification requests'), to: '/' });
       if (grew(old.managers, next.managers)) news.push({ text: plural(next.managers.count - (old.managers?.count || 0), 'manager waiting for approval', 'managers waiting for approval'), to: '/' });
-      const newYatras = Object.entries(next.enrolments?.byYatra || {}).filter(([id, v]) => v.count > (old.enrolments?.byYatra?.[id]?.count || 0));
+      const newYatras = Object.entries(next.enrolments?.byYatra || {}).filter(([id, v]) => v.mine && v.count > (old.enrolments?.byYatra?.[id]?.count || 0));
       if (newYatras.length) {
         const n = newYatras.reduce((t, [id, v]) => t + v.count - (old.enrolments?.byYatra?.[id]?.count || 0), 0);
         news.push({ text: plural(n, 'enrolment request', 'enrolment requests'), to: newYatras.length === 1 ? `/yatra/${newYatras[0][0]}?tab=requests` : '/yatra-management' });
