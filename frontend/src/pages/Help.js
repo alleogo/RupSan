@@ -123,6 +123,7 @@ const FAQS = [
     </ul>
     <p>Changes save straight away. A name given more than one seat is flagged ⚑.</p>
     <p>If a seat is cancelled, select it and press <strong>Mark cancelled</strong>. It stays on the sheet, struck through and tagged <em>Cancelled</em>, and isn't counted in <em>Allotted</em>. To undo, select it and press <strong>Not cancelled</strong>. Cancelled seats also show in the CSV.</p>
+    <p>To see several journeys on one sheet (say the same train booked from two stations, or the onward and return trains), press <strong>⇄ Merge journeys</strong> and tick the ones to put together. You can give the sheet a name. A merged sheet has a <strong>Journey</strong> column; press <strong>Unmerge</strong> to split it again. Seats and allotments aren't changed by merging, and the itinerary still lists each train on its own.</p>
   </> },
   { g: 'manager', q: 'Who can see and edit the seat sheet?', a: <p>Participants approved for the yatra can view it. Press <strong>🔗 Share</strong> to make a view-only link for anyone, or to let chosen participants or managers of your centre fill in Allotted to. You can replace the link or turn it off at any time.</p> },
   { g: 'manager', q: 'How is the itinerary made?', a: <>

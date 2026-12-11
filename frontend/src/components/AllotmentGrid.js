@@ -18,7 +18,7 @@ const positionTone = (p) => {
   return 'inherit';
 };
 
-const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, onCancel, listId = 'allot-suggestions' }) => {
+const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, onCancel, showJourney = false, listId = 'allot-suggestions' }) => {
   const [query, setQuery] = useState('');
   const [onlyEmpty, setOnlyEmpty] = useState(false);
   const [selected, setSelected] = useState(() => new Set());   // row keys
@@ -36,7 +36,7 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, onCancel, li
   const visible = useMemo(() => {
     const q = norm(query);
     return rows.filter(r => (!onlyEmpty || (!r.allottedTo && !r.cancelled)) &&
-      (!q || [r.allottedTo, r.name, r.position, r.pnr, r.trainNumber, r.cancelled ? 'cancelled' : ''].some(v => norm(v).includes(q))));
+      (!q || [r.allottedTo, r.name, r.position, r.pnr, r.trainNumber, r.journeyLabel, r.cancelled ? 'cancelled' : ''].some(v => norm(v).includes(q))));
   }, [rows, query, onlyEmpty]);
   const indexOf = useCallback((key) => visible.findIndex(r => r.key === key), [visible]);
 
@@ -256,6 +256,7 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, onCancel, li
                 ) : 'Allotted to'}
               </th>
               {COLUMNS.map(c => <th key={c} scope="col">{c}</th>)}
+              {showJourney && <th scope="col">Journey</th>}
             </tr>
           </thead>
           <tbody>
@@ -309,6 +310,7 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, onCancel, li
                   </td>
                   <td>{r.trainNumber}</td>
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{r.pnr || '—'}</td>
+                  {showJourney && <td style={{ whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>{r.journeyLabel}</td>}
                 </tr>
               );
             })}

@@ -132,6 +132,8 @@ const itineraryOf = (sheet) => ((sheet && sheet.itinerary) || [])
     .map(i => ({ _id: i._id, date: i.date, time: i.time || "", endTime: i.endTime || "", title: i.title, place: i.place || "", details: i.details || "" }))
     .sort((a, b) => (a.date + (a.time || "00:00")).localeCompare(b.date + (b.time || "00:00")));
 
+const mergesOf = (sheet) => ((sheet && sheet.journeyMerges) || []).map(m => ({ _id: m._id, keys: [...m.keys], name: m.name || "" }));
+
 const updatedInfo = (sheet) => ({
     updatedAt: (sheet && sheet.allottedAt) || null,
     updatedBy: sheet && sheet.allottedBy && sheet.allottedBy.firstName ? `${sheet.allottedBy.firstName} ${sheet.allottedBy.lastName || ""}`.trim() : null
@@ -158,6 +160,7 @@ exports.getSheet = async (req, res) => {
         const out = {
             success: true, journeys, legacy: legacyOf(sheet), can: access, ...updatedInfo(sheet),
             itinerary: itineraryOf(sheet),
+            merges: mergesOf(sheet),
             yatra: { startDate: yatra.startDate, endDate: yatra.endDate }
         };
 
@@ -337,6 +340,7 @@ exports.publicSheet = async (req, res) => {
             yatra: { title: yatra.title, destination: yatra.destination, startDate: yatra.startDate, endDate: yatra.endDate },
             journeys: buildJourneys(tickets).journeys,
             itinerary: itineraryOf(sheet),
+            merges: mergesOf(sheet),
             legacy: legacyOf(sheet),
             updatedAt: sheet.allottedAt || null
         });
@@ -415,6 +419,57 @@ exports.deleteItineraryItem = async (req, res) => {
         if (!mongoose.Types.ObjectId.isValid(req.params.itemId)) return res.status(404).json({ success: false, message: "This entry was removed. Reload the page." });
         await TicketSheet.updateOne({ yatra: yatra._id }, { $pull: { itinerary: { _id: req.params.itemId } } });
         return itineraryReply(res, yatra, 200, "Removed from the itinerary");
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+
+// ----- Merging journeys into one seat sheet (managers) -----
+// The journeys stay as they are (the itinerary and Tickets tab still list them separately); only the seat
+// sheet shows them together.
+
+// POST /ticket-sheet/:yatraId/merges { keys: [journey key, …], name? }
+// Journeys already in another merge move into this one (so a merged sheet can be merged with more).
+exports.mergeJourneys = async (req, res) => {
+    try {
+        const yatra = await loadManaged(req, res);
+        if (!yatra) return;
+        const body = req.body || {};
+        if (!Array.isArray(body.keys) || body.keys.some(k => typeof k !== "string" || !k || k.length > 200)) {
+            return res.status(400).json({ success: false, message: "Choose the journeys to merge" });
+        }
+        const keys = [...new Set(body.keys)];
+        if (keys.length < 2) return res.status(400).json({ success: false, message: "Choose at least two journeys to merge" });
+        if (keys.length > 30) return res.status(400).json({ success: false, message: "Up to 30 journeys in one sheet" });
+        if (body.name !== undefined && typeof body.name !== "string") return res.status(400).json({ success: false, message: "The name must be text" });
+        const name = String(body.name || "").replace(/\s+/g, " ").trim();
+        if (name.length > 80) return res.status(400).json({ success: false, message: "The name can be up to 80 characters" });
+
+        const tickets = await Ticket.find({ yatra: yatra._id }).select("details");
+        const known = new Set(buildJourneys(tickets).journeys.map(j => j.key));
+        if (keys.some(k => !known.has(k))) return res.status(400).json({ success: false, message: "One of these journeys isn't on the sheet any more. Reload the page." });
+
+        const sheet = await sheetFor(yatra);
+        const rest = (sheet.journeyMerges || []).filter(m => !m.keys.some(k => keys.includes(k)));
+        sheet.journeyMerges = [...rest, { keys, name }];
+        await sheet.save();
+        const added = sheet.journeyMerges[sheet.journeyMerges.length - 1];
+        return res.status(201).json({ success: true, message: `${keys.length} journeys merged into one sheet`, merges: mergesOf(sheet), mergeId: added._id });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// DELETE /ticket-sheet/:yatraId/merges/:mergeId — the journeys get their own sheets again
+exports.unmergeJourneys = async (req, res) => {
+    try {
+        const yatra = await loadManaged(req, res);
+        if (!yatra) return;
+        if (!mongoose.Types.ObjectId.isValid(req.params.mergeId)) return res.status(404).json({ success: false, message: "Already unmerged. Reload the page." });
+        await TicketSheet.updateOne({ yatra: yatra._id }, { $pull: { journeyMerges: { _id: req.params.mergeId } } });
+        const sheet = await TicketSheet.findOne({ yatra: yatra._id });
+        return res.status(200).json({ success: true, message: "Journeys unmerged", merges: mergesOf(sheet) });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }

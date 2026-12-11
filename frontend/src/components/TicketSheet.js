@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import Button from './Button';
 import AllotmentGrid from './AllotmentGrid';
 import TicketDetailsModal from './TicketDetailsModal';
@@ -8,7 +9,8 @@ import { useWhenShownAgain } from '../utils/refresh';
 
 // A yatra's seat allotment and itinerary.
 // Itinerary: day by day; train journeys come from the tickets, other entries are added by managers.
-// Seat allotment: one sheet per train journey, picked from a drop-down.
+// Seat allotment: one sheet per train journey, picked from a drop-down. Managers can merge journeys into one
+// sheet (e.g. the same train booked from two stations); the itinerary still lists them separately.
 // The seats come from the uploaded ticket PDFs; "Allotted to" is filled in here.
 // Managers (and editors they choose) edit it; approved participants view it; managers can share a view-only link.
 
@@ -26,9 +28,10 @@ const saveCsv = (lines, name) => {
 };
 
 export const downloadJourneyCsv = (journey, title) => {
-  const header = ['Allotted to', 'Name on ticket', 'Coach / Seat / Berth', 'Train No.', 'PNR', 'Cancelled'];
+  const merged = Boolean(journey.parts);
+  const header = ['Allotted to', 'Name on ticket', 'Coach / Seat / Berth', 'Train No.', 'PNR', 'Cancelled', ...(merged ? ['Journey'] : [])];
   const lines = [header.map(csvCell).join(',')]
-    .concat(journey.rows.map(r => [r.allottedTo, r.name, r.position, r.trainNumber, r.pnr, r.cancelled ? 'Yes' : ''].map(csvCell).join(',')));
+    .concat(journey.rows.map(r => [r.allottedTo, r.name, r.position, r.trainNumber, r.pnr, r.cancelled ? 'Yes' : '', ...(merged ? [r.journeyLabel] : [])].map(csvCell).join(',')));
   saveCsv(lines, `${fileName(title || 'Yatra') || 'Yatra'} - ${fileName(journey.label)}.csv`);
 };
 
@@ -103,12 +106,124 @@ const TrainInfo = ({ journey }) => {
   );
 };
 
+// Journeys merged by a manager become one sheet, listed where the earliest of them was. A merge whose
+// journeys have mostly gone (tickets deleted) is ignored until at least two are left.
+export const applyMerges = (journeys, merges = []) => {
+  const byKey = new Map(journeys.map(j => [j.key, j]));
+  const used = new Set();
+  const at = new Map();   // first part's key -> merged sheet
+  for (const m of merges) {
+    const parts = m.keys.map(k => byKey.get(k)).filter(j => j && !used.has(j.key));
+    if (parts.length < 2) continue;
+    parts.sort((a, b) => journeys.indexOf(a) - journeys.indexOf(b));
+    parts.forEach(p => used.add(p.key));
+    at.set(parts[0].key, {
+      key: `merge:${m._id}`,
+      mergeId: m._id,
+      label: m.name || parts.map(p => p.label).join(' + '),
+      parts,
+      rows: parts.flatMap(p => p.rows.map(r => ({ ...r, journeyLabel: p.label }))),
+      pnrs: parts.reduce((t, p) => t + p.pnrs, 0)
+    });
+  }
+  const out = [];
+  for (const j of journeys) {
+    if (at.has(j.key)) out.push(at.get(j.key));
+    else if (!used.has(j.key)) out.push(j);
+  }
+  return out;
+};
+
+const MergedInfo = ({ journey }) => {
+  const passengers = journey.rows.length;
+  const cancelled = journey.rows.filter(r => r.cancelled).length;
+  const allotted = journey.rows.filter(r => r.allottedTo && !r.cancelled).length;
+  return (
+    <section aria-label="Train info" style={{ background: 'var(--inset-bg)', borderRadius: '10px', padding: '14px 16px', marginBottom: '16px' }}>
+      <div style={{ fontSize: '1.05rem', fontWeight: 600, marginBottom: '10px' }}>⇄ {journey.parts.length} journeys on one sheet</div>
+      <ul className="merged-parts">
+        {journey.parts.map(p => (
+          <li key={p.key}>
+            <strong>🚆 {p.train.number}{p.train.name ? ` · ${p.train.name}` : ''}</strong>
+            <span>{p.from} → {p.to}</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{when(p.departure) || p.journeyDate}{p.classes.length ? ` · ${p.classes.join(', ')}` : ''} · {p.rows.length} passenger{p.rows.length === 1 ? '' : 's'}</span>
+          </li>
+        ))}
+      </ul>
+      <div style={{ fontSize: '0.9rem', marginTop: '10px' }}>
+        {journey.pnrs} PNR{journey.pnrs === 1 ? '' : 's'} · {passengers} passenger{passengers === 1 ? '' : 's'} · {allotted} of {passengers - cancelled} allotted{cancelled ? ` · ${cancelled} cancelled` : ''}
+      </div>
+    </section>
+  );
+};
+
+// Pick the sheets to merge with the one on screen
+const MergeDialog = ({ sheets, current, onMerge, onClose }) => {
+  const [picked, setPicked] = useState(() => new Set([current.key]));
+  const [name, setName] = useState(current.parts ? (current.label === current.parts.map(p => p.label).join(' + ') ? '' : current.label) : '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && !busy) onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+  const chosen = sheets.filter(s => picked.has(s.key));
+  const keys = [...new Set(chosen.flatMap(s => (s.parts ? s.parts.map(p => p.key) : [s.key])))];
+  const toggle = (k) => setPicked(p => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const submit = async (e) => {
+    e.preventDefault();
+    if (keys.length < 2) return;
+    setBusy(true); setError('');
+    try { await onMerge(keys, name); onClose(); }
+    catch (err) { setError(err.response?.data?.message || 'Could not merge. Please try again.'); setBusy(false); }
+  };
+  return createPortal(
+    <div className="install-backdrop" onClick={() => !busy && onClose()}>
+      <form className="install-sheet animate-fade-in merge-dialog" role="dialog" aria-modal="true" aria-labelledby="merge-title" onClick={e => e.stopPropagation()} onSubmit={submit}>
+        <h2 id="merge-title">Merge journeys</h2>
+        <p style={{ fontSize: '0.9rem', marginBottom: '12px' }}>The journeys you pick are shown as one seat sheet, with a Journey column. Seats and allotments stay as they are, and you can unmerge at any time.</p>
+        <fieldset style={{ border: 'none', padding: 0, margin: '0 0 12px' }}>
+          <legend className="visually-hidden">Journeys</legend>
+          {sheets.map(s => (
+            <label key={s.key} className="merge-option">
+              <input type="checkbox" checked={picked.has(s.key)} onChange={() => toggle(s.key)} style={{ accentColor: 'var(--accent-primary)' }} />
+              <span>
+                <span style={{ display: 'block', fontWeight: 500 }}>{s.label}</span>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                  {s.parts ? `${s.parts.length} journeys merged` : `${s.from} → ${s.to}${s.journeyDate ? ` · ${s.journeyDate}` : ''}`} · {s.rows.length} passenger{s.rows.length === 1 ? '' : 's'}
+                </span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <label htmlFor="merge-name" style={{ display: 'block', fontSize: '0.9rem', marginBottom: '6px' }}>Name for the merged sheet (optional)</label>
+        <input id="merge-name" className="input-field" value={name} onChange={e => setName(e.target.value)} maxLength={80} placeholder="e.g. Rajdhani to Delhi" style={{ marginBottom: '14px' }} />
+        {error && <p role="alert" style={{ color: 'var(--accent-danger)', marginBottom: '10px' }}>{error}</p>}
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <Button variant="default" onClick={onClose} disabled={busy} style={{ flex: 1 }}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy || keys.length < 2} style={{ flex: 1 }}>
+            {busy ? 'Merging…' : keys.length < 2 ? 'Pick another journey' : `Merge ${keys.length} journeys`}
+          </Button>
+        </div>
+      </form>
+    </div>,
+    document.body
+  );
+};
+
 // Journey drop-down, train info and the sheet. Shared with the public link page.
-export const JourneySheets = ({ journeys, storageKey, title, canEdit = false, suggestions, onCommit, onCancel }) => {
+export const JourneySheets = ({ journeys: allJourneys, merges, storageKey, title, canEdit = false, suggestions, onCommit, onCancel, onMerge, onUnmerge }) => {
   const [chosen, setChosen] = useState(() => {
     try { return localStorage.getItem(storageKey) || ''; } catch { return ''; }
   });
-  const journey = journeys.find(j => j.key === chosen) || journeys[0];
+  const [merging, setMerging] = useState(false);
+  const journeys = useMemo(() => applyMerges(allJourneys, merges), [allJourneys, merges]);
+  // A sheet that was merged (or unmerged) away: show what it's now part of, or its first journey
+  const journey = journeys.find(j => j.key === chosen)
+    || journeys.find(j => j.parts && j.parts.some(p => p.key === chosen))
+    || journeys.find(j => chosen.startsWith('merge:') && j.key === (merges || []).find(m => `merge:${m._id}` === chosen)?.keys[0])
+    || journeys[0];
   const choose = (key) => {
     setChosen(key);
     try { localStorage.setItem(storageKey, key); } catch { /* not saved; fine */ }
@@ -123,12 +238,25 @@ export const JourneySheets = ({ journeys, storageKey, title, canEdit = false, su
         <select id="journey-pick" className="input-field" value={journey.key} onChange={e => choose(e.target.value)} style={{ width: 'auto', minWidth: '220px', maxWidth: '100%', flex: '0 1 auto' }}>
           {journeys.map(j => <option key={j.key} value={j.key}>{j.label}</option>)}
         </select>
-        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{journeys.length} journey{journeys.length === 1 ? '' : 's'}</span>
+        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{journeys.length} sheet{journeys.length === 1 ? '' : 's'}{journeys.length !== allJourneys.length ? ` · ${allJourneys.length} journeys` : ''}</span>
         <span style={{ flex: 1 }} />
+        {onMerge && journeys.length > 1 && (
+          <Button variant="default" style={{ width: 'auto' }} onClick={() => setMerging(true)}>⇄ {journey.parts ? 'Merge more' : 'Merge journeys'}</Button>
+        )}
+        {onUnmerge && journey.parts && (
+          <Button variant="default" style={{ width: 'auto' }} onClick={async () => {
+            if (!window.confirm(`Unmerge "${journey.label}"? Its ${journey.parts.length} journeys get their own sheets again. Allotments are kept.`)) return;
+            try { await onUnmerge(journey.mergeId); choose(journey.parts[0].key); } catch (err) { alert(err.response?.data?.message || 'Could not unmerge. Please try again.'); }
+          }}>Unmerge</Button>
+        )}
         <Button variant="default" style={{ width: 'auto' }} onClick={() => downloadJourneyCsv(journey, title)}>⬇ CSV</Button>
       </div>
-      <TrainInfo journey={journey} />
-      <AllotmentGrid key={journey.key} rows={rows} canEdit={canEdit} suggestions={suggestions} onCommit={onCommit} onCancel={onCancel} />
+      {journey.parts ? <MergedInfo journey={journey} /> : <TrainInfo journey={journey} />}
+      <AllotmentGrid key={journey.key} rows={rows} canEdit={canEdit} suggestions={suggestions} onCommit={onCommit} onCancel={onCancel} showJourney={Boolean(journey.parts)} />
+      {merging && (
+        <MergeDialog sheets={journeys} current={journey} onClose={() => setMerging(false)}
+          onMerge={async (keys, name) => { const id = await onMerge(keys, name); if (id) choose(`merge:${id}`); }} />
+      )}
     </div>
   );
 };
@@ -279,6 +407,17 @@ const TicketSheet = ({ yatraId, yatraTitle, active = true }) => {
     }
   };
   const commit = save('allottedTo', '');
+  const mergeJourneys = async (keys, name) => {
+    const res = await ticketSheetApi.mergeJourneys(yatraId, keys, name);
+    setData(d => ({ ...d, merges: res.data.merges }));
+    setNotice(res.data.message);
+    return res.data.mergeId;
+  };
+  const unmergeJourneys = async (mergeId) => {
+    const res = await ticketSheetApi.unmergeJourneys(yatraId, mergeId);
+    setData(d => ({ ...d, merges: res.data.merges }));
+    setNotice(res.data.message);
+  };
   const commitCancel = save('cancelled', false);
 
   // --- sharing ---
@@ -372,7 +511,8 @@ const TicketSheet = ({ yatraId, yatraTitle, active = true }) => {
       {can.manage && needs.length > 0 && <NeedsDetails yatraId={yatraId} items={needs} onChanged={load} onEnter={setDetailsFor} />}
 
       {data.journeys.length ? (
-        <JourneySheets journeys={data.journeys} storageKey={`seatJourney:${yatraId}`} title={yatraTitle} canEdit={can.edit} suggestions={data.suggestions} onCommit={commit} onCancel={commitCancel} />
+        <JourneySheets journeys={data.journeys} merges={data.merges} storageKey={`seatJourney:${yatraId}`} title={yatraTitle} canEdit={can.edit} suggestions={data.suggestions} onCommit={commit} onCancel={commitCancel}
+          onMerge={can.manage ? mergeJourneys : undefined} onUnmerge={can.manage ? unmergeJourneys : undefined} />
       ) : (
         <div style={{ padding: '18px 0' }}>
           <p style={{ marginBottom: '6px' }}>No seats to allot yet.</p>

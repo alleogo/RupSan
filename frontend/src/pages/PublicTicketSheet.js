@@ -40,7 +40,7 @@ const PublicTicketSheet = () => {
               <p style={{ fontSize: '0.8rem', marginBottom: '14px' }}>Last allotted {new Date(data.updatedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p>
             )}
             {data.journeys.length
-              ? <JourneySheets journeys={data.journeys} storageKey={`seatJourney:public:${token}`} title={data.yatra.title} />
+              ? <JourneySheets journeys={data.journeys} merges={data.merges} storageKey={`seatJourney:public:${token}`} title={data.yatra.title} />
               : <p>Nothing has been allotted yet.</p>}
             {data.legacy && <LegacySheet sheet={data.legacy} title={data.yatra.title} />}
             </>)}

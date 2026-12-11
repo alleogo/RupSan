@@ -112,7 +112,9 @@ export const ticketSheetApi = {
   publicView: (token) => api.get(`/ticket-sheet/public/${token}`),
   addItinerary: (yatraId, item) => api.post(`/ticket-sheet/${yatraId}/itinerary`, item),
   updateItinerary: (yatraId, itemId, item) => api.put(`/ticket-sheet/${yatraId}/itinerary/${itemId}`, item),
-  deleteItinerary: (yatraId, itemId) => api.delete(`/ticket-sheet/${yatraId}/itinerary/${itemId}`)
+  deleteItinerary: (yatraId, itemId) => api.delete(`/ticket-sheet/${yatraId}/itinerary/${itemId}`),
+  mergeJourneys: (yatraId, keys, name) => api.post(`/ticket-sheet/${yatraId}/merges`, { keys, name }),
+  unmergeJourneys: (yatraId, mergeId) => api.delete(`/ticket-sheet/${yatraId}/merges/${mergeId}`)
 };
 
 // Services allotment: services added by hand, each with the people allotted to it

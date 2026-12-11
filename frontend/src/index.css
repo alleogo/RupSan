@@ -1567,3 +1567,11 @@ p {
   white-space: nowrap;
   vertical-align: 1px;
 }
+
+/* Seat allotment: merged journeys */
+.merged-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.merged-parts li { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.merge-dialog { max-width: 480px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.merge-option { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: 10px; cursor: pointer; color: var(--text-primary); }
+.merge-option:hover { background: rgba(var(--tint-rgb), 0.05); }
+.merge-option input { margin-top: 4px; flex-shrink: 0; }

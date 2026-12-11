@@ -32,6 +32,13 @@ const cancelledSchema = new mongoose.Schema({
     count: { type: Number, required: true, min: 0, max: 9999 }
 }, { _id: false });
 
+// Journeys a manager has merged into one seat sheet (e.g. the same train booked from two stations).
+// keys are journey keys ("trainNumber|FROM|TO|journeyDate"); a journey is in at most one merge.
+const journeyMergeSchema = new mongoose.Schema({
+    keys: { type: [{ type: String, maxlength: 200 }], validate: v => v.length >= 2 && v.length <= 30 },
+    name: { type: String, trim: true, maxlength: 80, default: "" }
+});
+
 const ticketSheetSchema = new mongoose.Schema({
     yatra: {
         type: mongoose.Schema.Types.ObjectId,
@@ -51,6 +58,7 @@ const ticketSheetSchema = new mongoose.Schema({
     },
     itinerary: [itineraryItemSchema],
     cancelledTickets: [cancelledSchema],
+    journeyMerges: [journeyMergeSchema],
     // Bumped on every save of the old hand-typed sheet
     version: { type: Number, default: 0 },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
