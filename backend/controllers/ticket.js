@@ -363,6 +363,45 @@ exports.readUnread = async (req, res) => {
     }
 };
 
+// POST /ticket/read-fares/:yatraId — look for the fare on tickets read before fares were read
+// (a few at a time). Only the fare is filled in; nothing else on the ticket changes.
+const needsFare = (yatraId) => ({
+    yatra: yatraId,
+    "details.status": { $in: ["read", "partial"] },
+    "details.fromPicture": { $ne: true },
+    "details.fareReadAt": { $exists: false },
+    "details.fare.total": { $exists: false }
+});
+exports.readFares = async (req, res) => {
+    try {
+        const { yatraId } = req.params;
+        if (!(await loadManageableYatra(req, res, yatraId))) return;
+        const BATCH = 10;
+        const tickets = await Ticket.find(needsFare(yatraId)).sort({ createdAt: 1 }).limit(BATCH);
+        const files = new Map();        // several tickets can share one PDF: read it once
+        let found = 0;
+        const failed = [];
+        for (const ticket of tickets) {
+            try {
+                if (!files.has(ticket.ticketFile)) files.set(ticket.ticketFile, readTickets(await fetchTicketFile(ticket.ticketFile), { ocr: false }));
+                const reading = await files.get(ticket.ticketFile);
+                const i = pickFor(ticket.details, reading.tickets, reading.tickets.length === 1 ? 0 : -1);
+                const fare = i >= 0 ? reading.tickets[i].fare : undefined;
+                if (fare) { ticket.details.fare = fare; found++; }
+            } catch (err) {
+                failed.push({ id: ticket._id, name: ticket.name, reason: err.message });
+            }
+            // Looked at (even if no fare was found or the file couldn't be fetched), so it isn't tried again
+            ticket.details.fareReadAt = new Date();
+            await ticket.save();
+        }
+        const remaining = await Ticket.countDocuments(needsFare(yatraId));
+        return res.status(200).json({ success: true, checked: tickets.length, found, failed, remaining });
+    } catch (error) {
+        return fail(res, error);
+    }
+};
+
 // PUT /ticket/:id/details — a manager types in or corrects what was read from the ticket
 const text = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const stationIn = (v) => {
@@ -399,6 +438,18 @@ exports.updateDetails = async (req, res) => {
                 position: text(p.position, 80)
             };
         });
+        // The total fare (₹), typed in; left out = keep what was read, empty = none
+        let fare = ticket.details && ticket.details.fare ? ticket.details.fare.toObject() : undefined;
+        if (body.fare !== undefined) {
+            const given = body.fare && typeof body.fare === "object" ? body.fare.total ?? body.fare.ticket : body.fare;
+            const raw = String(given ?? "").replace(/[₹,\s]/g, "");
+            if (!raw) fare = undefined;
+            else {
+                if (!/^\d{1,7}(\.\d{1,2})?$/.test(raw)) throw bad("Enter the fare in rupees, like 1484.05");
+                const total = Number(raw);
+                fare = fare && fare.total === total ? fare : { total, typed: true };
+            }
+        }
         const journeyDate = text(body.journeyDate, 20);
         if (journeyDate && !/^\d{1,2}-[A-Za-z]{3}-\d{4}$/.test(journeyDate)) throw bad("Write the journey date like 15-Jan-2027");
         const prev = ticket.details || {};
@@ -417,6 +468,8 @@ exports.updateDetails = async (req, res) => {
             arrival: text(body.arrival, 30),
             travelClass: text(body.travelClass, 60),
             passengers,
+            fare,
+            fareReadAt: prev.fareReadAt,
             readAt: prev.readAt,
             pages: prev.pages,
             editedBy: req.user.id,

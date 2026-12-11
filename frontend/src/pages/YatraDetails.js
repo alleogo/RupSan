@@ -661,6 +661,18 @@ const YatraDetails = () => {
                   }}
                   onEdit={(t) => { setEditTicketData(t); setEditTicketModalOpen(true); }}
                   onDetails={setTicketDetailsFor}
+                  onReadFares={async () => {
+                    let checked = 0, found = 0, failed = 0;
+                    for (let round = 0; round < 50; round++) {
+                      const res = await ticketApi.readFares(id);
+                      checked += res.data.checked; found += res.data.found; failed += res.data.failed.length;
+                      if (!res.data.remaining || !res.data.checked) break;
+                    }
+                    const all = await ticketApi.getAll(id);
+                    if (all.data.success) setTickets(all.data.tickets);
+                    const none = checked - found - failed;
+                    return `Found the fare on ${found} of ${checked} ticket${checked === 1 ? '' : 's'}.${none > 0 ? ` ${none} ${none === 1 ? 'has' : 'have'} no fare printed: enter ${none === 1 ? 'it' : 'them'} in ⋯ › Ticket details.` : ''}${failed ? ` ${failed} couldn't be downloaded.` : ''}`;
+                  }}
                   onDelete={setTicketToDelete}
                   onRead={async (t) => {
                     try {

@@ -38,6 +38,7 @@ const RULES = [
   ['put', /^\/ticket\/[^/]+$/, 'Uploading the ticket', 'Reading the tickets in the PDF'],
   ['post', /^\/ticket\/[^/]+\/read$/, 'Reading the ticket PDF'],
   ['post', /^\/ticket\/read-new\//, 'Reading the ticket PDFs'],
+  ['post', /^\/ticket\/read-fares\//, 'Reading the fares on the tickets'],
   ['put', /^\/ticket\/[^/]+\/details$/, 'Saving the ticket details'],
   ['post', /^\/registration\/register$/, 'Sending your enrolment', 'Letting the managers know'],
   ['post', /^\/registration\/[^/]+\/manual$/, 'Adding to the Registrations Log'],

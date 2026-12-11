@@ -19,6 +19,16 @@ const passengerSchema = new mongoose.Schema({
     cancelled: { type: Boolean, default: false }
 });
 
+// The fare box on the ticket (₹): ticket fare, IRCTC convenience fee, travel insurance and the total paid.
+// "typed": a manager entered the total by hand.
+const fareSchema = new mongoose.Schema({
+    ticket: Number,
+    fee: Number,
+    insurance: Number,
+    total: Number,
+    typed: { type: Boolean, default: undefined }
+}, { _id: false });
+
 const detailsSchema = new mongoose.Schema({
     status: { type: String, enum: ["read", "partial", "unread", "notPdf", "picture"], default: "unread" },
     pnr: { type: String, trim: true, maxlength: 20 },
@@ -33,6 +43,8 @@ const detailsSchema = new mongoose.Schema({
     arrival: { type: String, maxlength: 30 },
     travelClass: { type: String, maxlength: 60 },
     passengers: [passengerSchema],
+    fare: { type: fareSchema, default: undefined },
+    fareReadAt: Date,                                          // when the PDF was last looked at for the fare
     readAt: Date,
     readError: { type: String, maxlength: 300 },              // why reading failed, if it did
     // Pages of the PDF this ticket is on (a PDF can hold several tickets), and whether it was read

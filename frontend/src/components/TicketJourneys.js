@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import Button from './Button';
 import MoreMenu from './MoreMenu';
 import { getMediaUrl } from '../utils/api';
+import { inr } from './YatraExpenses';
 
 // The Tickets tab, one entry per journey (train, from, to, date) holding all the tickets for it.
 // Journeys are made from what was read off the tickets, so they appear as tickets are uploaded.
@@ -11,6 +12,13 @@ const code = (st) => (st ? (st.code || st.name || '').toUpperCase() : '');
 const place = (st) => (st ? (st.code && st.name && st.name !== st.code ? `${st.name} (${st.code})` : st.name || st.code) : '');
 const time = (s) => (String(s || '').match(/^(\d{1,2}:\d{2})/) || [])[1] || '';
 const day = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '');
+
+// What the ticket cost: the total fare (all inclusive), else the ticket fare; null if not known
+export const fareOf = (t) => { const f = t.details?.fare; return f ? (f.total ?? f.ticket ?? null) : null; };
+// Tickets read before fares were read, whose PDF hasn't been looked at for the fare yet
+export const fareNotLooked = (t) => { const d = t.details; return Boolean(d && ['read', 'partial'].includes(d.status) && !d.fromPicture && !d.fareReadAt && fareOf(t) === null); };
+const sumFares = (tickets) => tickets.reduce((s, t) => s + (fareOf(t) || 0), 0);
+const fareTitle = (f) => [f.ticket != null && `Ticket fare ${inr(f.ticket)}`, f.fee != null && `convenience fee ${inr(f.fee)}`, f.insurance != null && `insurance ${inr(f.insurance)}`].filter(Boolean).join(', ');
 
 const onJourney = (t) => { const d = t.details; return d && d.trainNumber && d.from && d.to && d.passengers?.length; };
 
@@ -75,6 +83,11 @@ const TicketRow = ({ ticket, canEdit, onEdit, onDetails, onDelete, onRead, inJou
           </>
         )}
       </td>
+      <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+        {fareOf(ticket) !== null
+          ? <span title={d.fare.typed ? 'Entered by hand' : fareTitle(d.fare) || undefined}>{inr(fareOf(ticket))}</span>
+          : <span style={{ color: 'var(--text-secondary)' }} title={fareNotLooked(ticket) ? 'Not read yet: use “Read fares” above' : 'Not on the ticket: enter it in Ticket details'}>—</span>}
+      </td>
       <td style={{ padding: '10px 12px' }}>{ticket.name}</td>
       <td style={{ padding: '10px 12px' }}>{ticket.paymentBy}</td>
       <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
@@ -133,20 +146,53 @@ const Table = ({ children }) => (
   <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
     <thead>
       <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
-        {['PNR', 'Passengers', 'Booked by', 'Payment by', 'Files', 'Actions'].map(h => <th key={h} scope="col" style={{ padding: '10px 12px', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{h}</th>)}
+        {['PNR', 'Passengers', 'Fare', 'Booked by', 'Payment by', 'Files', 'Actions'].map(h => <th key={h} scope="col" style={{ padding: '10px 12px', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{h}</th>)}
       </tr>
     </thead>
     <tbody>{children}</tbody>
   </table></div>
 );
 
-const TicketJourneys = ({ tickets, cancelled = {}, onCancelledChange, canEdit, onEdit, onDetails, onDelete, onRead }) => {
+// The cost of all the tickets, and (for managers) reading the fares of tickets read before fares were
+const FareTotal = ({ tickets, canEdit, onReadFares }) => {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const withFare = tickets.filter(t => fareOf(t) !== null);
+  const notLooked = tickets.filter(fareNotLooked).length;
+  const without = tickets.length - withFare.length - notLooked;
+  const read = async () => {
+    setBusy(true); setMessage('');
+    try { setMessage(await onReadFares()); }
+    catch (err) { setMessage(err.response?.data?.message || 'Could not read the fares. Try again.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section aria-label="Total cost of the tickets" className="fare-total">
+      <div>
+        <div className="fare-total-label">Total cost of the tickets</div>
+        <div className="fare-total-value">{inr(sumFares(withFare))}</div>
+        <div className="fare-total-sub">
+          {withFare.length} of {tickets.length} ticket{tickets.length === 1 ? '' : 's'} have a fare
+          {without > 0 && <> · {without} without one (enter it in ⋯ › Ticket details)</>}
+          {notLooked > 0 && <> · {notLooked} not read yet</>}
+        </div>
+      </div>
+      {canEdit && onReadFares && notLooked > 0 && (
+        <Button variant="primary" style={{ width: 'auto' }} onClick={read} disabled={busy}>{busy ? 'Reading fares…' : `Read fares from ${notLooked} ticket${notLooked === 1 ? '' : 's'}`}</Button>
+      )}
+      {message && <p role="status" className="fare-total-note">{message}</p>}
+    </section>
+  );
+};
+
+const TicketJourneys = ({ tickets, cancelled = {}, onCancelledChange, canEdit, onEdit, onDetails, onDelete, onRead, onReadFares }) => {
   const { journeys, loose } = useMemo(() => groupByJourney(tickets), [tickets]);
   const rowProps = { canEdit, onEdit, onDetails, onDelete, onRead };
   if (!tickets.length) return <p style={{ color: 'var(--text-secondary)' }}>No tickets added yet. Upload the e-ticket PDFs: each train journey gets an entry here with all its tickets.</p>;
 
   return (
     <div style={{ display: 'grid', gap: '16px' }}>
+      <FareTotal tickets={tickets} canEdit={canEdit} onReadFares={onReadFares} />
       {journeys.map(j => (
         <details key={j.key} open className="journey-card">
           <summary>
@@ -158,6 +204,7 @@ const TicketJourneys = ({ tickets, cancelled = {}, onCancelledChange, canEdit, o
             <span className="journey-count">
               {j.tickets.length} ticket{j.tickets.length === 1 ? '' : 's'} · {j.passengers} passenger{j.passengers === 1 ? '' : 's'}
               {cancelled[j.key] > 0 && <span className="journey-cancelled-count"> · {cancelled[j.key]} cancelled</span>}
+              {sumFares(j.tickets) > 0 && <span className="journey-fare"> · {inr(sumFares(j.tickets))}</span>}
             </span>
           </summary>
           <CancelledField journeyKey={j.key} value={cancelled[j.key] || 0} canEdit={canEdit && Boolean(onCancelledChange)} onSave={onCancelledChange} />

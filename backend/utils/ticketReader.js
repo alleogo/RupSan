@@ -258,6 +258,43 @@ const readPassengers = (lines) => {
     return passengers.slice(0, 12);
 };
 
+// The fare box: "Ticket Fare  ₹ 1,460.00", "IRCTC Convenience Fee (Incl. of GST)  23.60",
+// "Travel Insurance Premium (Incl. of GST)  ₹ 0.45", "Total Fare (all inclusive)  ₹ 1,484.05".
+// The amount is in the cell after the label, in the same cell ("Total Fare : Rs. 614.50"), or just under it.
+const FARE_LABELS = [
+    ["total", /^Total\s+Fare\b/i],
+    ["ticket", /^Ticket\s+Fare\b/i],
+    ["fee", /Convenience\s+Fee\b/i],
+    ["insurance", /Insurance\s+Premium\b/i]
+];
+const AMOUNT = /^(?:₹|Rs\.?|INR|[^\w\s(])?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*$/i;
+const amountIn = (text) => {
+    const m = String(text || "").replace(/\s*\/-$/, "").trim().match(AMOUNT);
+    if (!m) return null;
+    const n = Number(m[1].replace(/,/g, ""));
+    return Number.isFinite(n) && n < 10000000 ? n : null;
+};
+const readFare = (lines) => {
+    const fare = {};
+    lines.forEach((line, i) => {
+        line.cells.forEach((cell, c) => {
+            const hit = FARE_LABELS.find(([key, re]) => fare[key] === undefined && re.test(cell.text));
+            if (!hit) return;
+            // An amount after the label in the same cell, e.g. "Total Fare (all inclusive): ₹ 614.50"
+            const rest = cell.text.replace(/^[^\d₹]*?(?=₹|Rs\.?\s*\d|INR|\d)/i, "");
+            let n = rest !== cell.text ? amountIn(rest) : null;
+            if (n === null && line.cells[c + 1]) n = amountIn(line.cells[c + 1].text);
+            if (n === null) {
+                const under = valueBelow(lines, i, cell, (x) => amountIn(x) !== null);
+                if (under !== null) n = amountIn(under);
+            }
+            if (n !== null) fare[hit[0]] = n;
+        });
+    });
+    if (fare.total === undefined && fare.ticket === undefined) return undefined;
+    return fare;
+};
+
 // Picks the ticket's details out of extracted lines. Exported for tests.
 const readFromLines = (rawLines) => {
     const out = { pnr: "", trainNumber: "", trainName: "", from: null, boarding: null, to: null, journeyDate: "", departure: "", arrival: "", travelClass: "", passengers: [] };
@@ -319,6 +356,8 @@ const readFromLines = (rawLines) => {
     }
     if (!out.boarding && out.from) out.boarding = out.from;
     out.passengers = readPassengers(lines);
+    const fare = readFare(lines);
+    if (fare) out.fare = fare;
     return out;
 };
 
@@ -372,7 +411,7 @@ const splitTickets = (lines) => {
 
 const finish = (d, pages, extra = {}) => {
     const [depTime, depDate] = d.departure ? d.departure.split(" ") : [];
-    return { ...d, journeyOn: toDate(d.journeyDate, depDate === d.journeyDate ? depTime : null), status: statusOf(d), readAt: new Date(), pages, ...extra };
+    return { ...d, journeyOn: toDate(d.journeyDate, depDate === d.journeyDate ? depTime : null), status: statusOf(d), readAt: new Date(), fareReadAt: new Date(), pages, ...extra };
 };
 
 // Read every ticket in a PDF. Never throws for a bad PDF; reports it instead.
@@ -439,4 +478,4 @@ const readTicketFile = async (file, options) => {
     return r ? r.tickets[0] : null;
 };
 
-module.exports = { readTicket, readTickets, readTicketFile, readTicketsFile, readFromLines, readLines, readStatus, toDate, splitTickets };
+module.exports = { readTicket, readTickets, readTicketFile, readTicketsFile, readFromLines, readLines, readStatus, toDate, splitTickets, amountIn };

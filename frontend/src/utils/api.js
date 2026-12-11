@@ -173,6 +173,7 @@ export const ticketApi = {
   delete: (id) => api.delete(`/ticket/${id}`),
   readAgain: (id, label) => api.post(`/ticket/${id}/read`, null, label ? { processing: label } : undefined), // read the ticket PDF again
   readNew: (yatraId) => api.post(`/ticket/read-new/${yatraId}`),  // read tickets uploaded before PDFs were read
+  readFares: (yatraId) => api.post(`/ticket/read-fares/${yatraId}`),  // find the fare on tickets read before fares were read
   updateDetails: (id, details) => api.put(`/ticket/${id}/details`, details)
 };
 

@@ -21,6 +21,7 @@ const TicketDetailsModal = ({ ticket, onClose, onSaved }) => {
     departure: d.departure || '',
     arrival: d.arrival || '',
     travelClass: d.travelClass || '',
+    fare: d.fare && (d.fare.total ?? d.fare.ticket) != null ? String(d.fare.total ?? d.fare.ticket) : '',
     passengers: (d.passengers && d.passengers.length ? d.passengers : [{ name: '', position: '' }]).map(p => ({ _id: p._id, name: p.name || '', position: p.position || '' }))
   });
   const [saving, setSaving] = useState(false);
@@ -101,6 +102,14 @@ const TicketDetailsModal = ({ ticket, onClose, onSaved }) => {
             <label style={label} htmlFor="td-arr">Arrival</label>
             <input id="td-arr" className="input-field" value={form.arrival} onChange={e => set('arrival', e.target.value)} placeholder="08:35 16-Jan-2027" maxLength={30} />
           </div>
+        </div>
+
+        <div style={row}>
+          <div style={{ flex: '1 1 160px' }}>
+            <label style={label} htmlFor="td-fare">Total fare (₹)</label>
+            <input id="td-fare" className="input-field" value={form.fare} onChange={e => set('fare', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" placeholder="1484.05" maxLength={10} />
+          </div>
+          <p style={{ flex: '2 1 200px', fontSize: '0.8rem', alignSelf: 'flex-end', marginBottom: '6px' }}>“Total Fare (all inclusive)” on the ticket. Counted in the Tickets tab total.</p>
         </div>
 
         <h3 style={{ fontSize: '1rem', margin: '8px 0 8px' }}>Passengers</h3>
