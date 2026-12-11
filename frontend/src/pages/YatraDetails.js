@@ -683,6 +683,7 @@ const YatraDetails = () => {
                 <div className="table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
+                      <th style={{ padding: '12px 8px 12px 12px', color: 'var(--text-secondary)', width: '1%' }} aria-label="Number">#</th>
                       <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Participant</th>
                       <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Amount to be paid</th>
                       <th style={{ padding: '12px', color: 'var(--text-secondary)' }}>Paid Online</th>
@@ -693,10 +694,11 @@ const YatraDetails = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {registrationsLog.map(reg => {
+                    {registrationsLog.map((reg, i) => {
                       const left = (reg.amountToBePaid || 0) - (reg.paidOnline || 0) - (reg.paidCash || 0);
                       return (
                       <tr key={reg._id} style={{ borderBottom: '1px solid rgba(var(--tint-rgb),0.05)' }}>
+                        <td style={{ padding: '12px 8px 12px 12px', color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{i + 1}</td>
                         <td style={{ padding: '12px', color: 'var(--accent-primary)', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => { setSelectedUser(reg.user); setUserModalOpen(true); }}>
                           {reg.user.firstName} {reg.user.lastName}
                         </td>
