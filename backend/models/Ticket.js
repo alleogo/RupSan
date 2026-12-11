@@ -14,7 +14,9 @@ const passengerSchema = new mongoose.Schema({
     bookingStatus: { type: String, maxlength: 80 },
     currentStatus: { type: String, maxlength: 80 },
     position: { type: String, trim: true, maxlength: 80 },       // "B3 / 45 / LOWER", "WL 5", "Cancelled"
-    allottedTo: { type: String, trim: true, maxlength: 120, default: "" }
+    allottedTo: { type: String, trim: true, maxlength: 120, default: "" },
+    // Marked cancelled on the Seat Allotment sheet (e.g. the person dropped out and the seat was cancelled)
+    cancelled: { type: Boolean, default: false }
 });
 
 const detailsSchema = new mongoose.Schema({

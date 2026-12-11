@@ -6,6 +6,7 @@ import Button from './Button';
 //   click a cell, Shift-click or drag for a range, Ctrl/⌘-click (or the tick boxes) to pick several;
 //   type or press Enter to edit — the value goes into every selected cell;
 //   Delete clears them; paste a list (one name per line) to fill down; Ctrl/⌘+Z undoes.
+// Selected seats can also be marked cancelled (and back): they stay on the sheet, struck through.
 // The other columns come from the ticket PDFs and can't be changed here.
 
 const COLUMNS = ['Name on ticket', 'Coach / Seat / Berth', 'Train No.', 'PNR'];
@@ -17,7 +18,7 @@ const positionTone = (p) => {
   return 'inherit';
 };
 
-const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, listId = 'allot-suggestions' }) => {
+const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, onCancel, listId = 'allot-suggestions' }) => {
   const [query, setQuery] = useState('');
   const [onlyEmpty, setOnlyEmpty] = useState(false);
   const [selected, setSelected] = useState(() => new Set());   // row keys
@@ -34,8 +35,8 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, listId = 'al
 
   const visible = useMemo(() => {
     const q = norm(query);
-    return rows.filter(r => (!onlyEmpty || !r.allottedTo) &&
-      (!q || [r.allottedTo, r.name, r.position, r.pnr, r.trainNumber].some(v => norm(v).includes(q))));
+    return rows.filter(r => (!onlyEmpty || (!r.allottedTo && !r.cancelled)) &&
+      (!q || [r.allottedTo, r.name, r.position, r.pnr, r.trainNumber, r.cancelled ? 'cancelled' : ''].some(v => norm(v).includes(q))));
   }, [rows, query, onlyEmpty]);
   const indexOf = useCallback((key) => visible.findIndex(r => r.key === key), [visible]);
 
@@ -80,11 +81,26 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, listId = 'al
       if (undoable) setUndoStack(s => s.slice(0, -1));
     }
   };
+  // Mark seats cancelled (true) or not (false): [{ row, value }]. Keeps an undo step.
+  const commitCancel = async (pairs, { undoable = true } = {}) => {
+    const changes = pairs.map(({ row, value }) => ({ row, before: Boolean(row.cancelled), after: Boolean(value) })).filter(c => c.before !== c.after);
+    if (!changes.length || !onCancel) return;
+    if (undoable) setUndoStack(s => [...s.slice(-29), { cancel: changes }]);
+    try {
+      await onCancel(changes.map(c => ({ row: c.row, value: c.after })));
+    } catch {
+      if (undoable) setUndoStack(s => s.slice(0, -1));
+    }
+  };
   const undo = () => {
     const last = undoStack[undoStack.length - 1];
     if (!last) return;
     setUndoStack(s => s.slice(0, -1));
     const byKey = new Map(rows.map(r => [r.key, r]));
+    if (last.cancel) {
+      commitCancel(last.cancel.filter(c => byKey.has(c.row.key)).map(c => ({ row: byKey.get(c.row.key), value: c.before })), { undoable: false });
+      return;
+    }
     commit(last.filter(c => byKey.has(c.row.key)).map(c => ({ row: byKey.get(c.row.key), value: c.before })), { undoable: false });
   };
 
@@ -180,7 +196,11 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, listId = 'al
     setBulkValue('');
   };
 
-  const allotted = rows.filter(r => r.allottedTo).length;
+  const cancelledCount = rows.filter(r => r.cancelled).length;
+  const live = rows.length - cancelledCount;
+  const allotted = rows.filter(r => r.allottedTo && !r.cancelled).length;
+  // The button marks the selection cancelled, or un-marks it when every selected seat is already cancelled
+  const allCancelled = targets.length > 0 && targets.every(r => r.cancelled);
 
   return (
     <div>
@@ -190,7 +210,7 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, listId = 'al
           <input type="checkbox" checked={onlyEmpty} onChange={e => setOnlyEmpty(e.target.checked)} style={{ accentColor: 'var(--accent-primary)' }} />
           Not allotted only
         </label>
-        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{allotted} of {rows.length} allotted</span>
+        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{allotted} of {live} allotted{cancelledCount ? ` · ${cancelledCount} cancelled` : ''}</span>
       </div>
 
       {canEdit && (
@@ -199,6 +219,12 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, listId = 'al
           <input className="input-field" list={listId} value={bulkValue} onChange={e => setBulkValue(e.target.value)} placeholder="Allot selected to…" aria-label="Allot the selected seats to" maxLength={120} disabled={!targets.length} style={{ flex: '1 1 180px', maxWidth: '280px', padding: '6px 10px' }} />
           <Button type="submit" variant="primary" style={{ width: 'auto', padding: '6px 12px' }} disabled={!targets.length}>Fill</Button>
           <Button variant="default" style={{ width: 'auto', padding: '6px 12px' }} disabled={!targets.length || !targets.some(r => r.allottedTo)} onClick={() => commit(targets.map(row => ({ row, value: '' })))}>Clear</Button>
+          {onCancel && (
+            <Button variant="default" style={{ width: 'auto', padding: '6px 12px' }} disabled={!targets.length}
+              onClick={() => commitCancel(targets.map(row => ({ row, value: !allCancelled })))}>
+              {allCancelled ? 'Not cancelled' : 'Mark cancelled'}
+            </Button>
+          )}
           <Button variant="default" style={{ width: 'auto', padding: '6px 12px' }} disabled={!undoStack.length} onClick={undo}>Undo</Button>
           {selectedRows.length > 0 && <Button variant="default" style={{ width: 'auto', padding: '6px 12px' }} onClick={() => setSelected(new Set())}>Select none</Button>}
         </form>
@@ -238,7 +264,7 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, listId = 'al
               const isActive = active === r.key && canEdit;
               const many = r.allottedTo && repeated.get(norm(r.allottedTo)) > 1;
               return (
-                <tr key={r.key} className={isSel ? 'selected' : ''} aria-selected={canEdit ? isSel : undefined}>
+                <tr key={r.key} className={`${isSel ? 'selected' : ''}${r.cancelled ? ' seat-cancelled' : ''}`} aria-selected={canEdit ? isSel : undefined}>
                   <td
                     className={`sticky-col allot${canEdit ? ' editable' : ''}${isActive ? ' active' : ''}`}
                     onMouseDown={canEdit ? (e) => onCellMouseDown(e, r.key) : undefined}
@@ -266,7 +292,7 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, listId = 'al
                           onMouseDown={e => e.stopPropagation()}
                         />
                       ) : (
-                        <span style={{ minHeight: '1.3em', flex: 1, color: r.allottedTo ? (many ? 'var(--accent-warning)' : 'var(--text-primary)') : 'var(--text-secondary)' }} title={many ? `${r.allottedTo} has more than one seat` : undefined}>
+                        <span className="seat-struck" style={{ minHeight: '1.3em', flex: 1, color: r.allottedTo ? (many ? 'var(--accent-warning)' : 'var(--text-primary)') : 'var(--text-secondary)' }} title={many ? `${r.allottedTo} has more than one seat` : undefined}>
                           {r.allottedTo || (canEdit ? '' : '—')}
                           {many && <span aria-hidden="true"> ⚑</span>}
                         </span>
@@ -276,8 +302,11 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, listId = 'al
                       )}
                     </div>
                   </td>
-                  <td>{r.name}</td>
-                  <td style={{ color: positionTone(r.position) }}>{r.position || '—'}</td>
+                  <td><span className="seat-struck">{r.name}</span></td>
+                  <td style={{ color: r.cancelled ? 'var(--text-secondary)' : positionTone(r.position) }}>
+                    <span className="seat-struck">{r.position || '—'}</span>
+                    {r.cancelled && <span className="seat-cancelled-tag">Cancelled</span>}
+                  </td>
                   <td>{r.trainNumber}</td>
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{r.pnr || '—'}</td>
                 </tr>
@@ -289,7 +318,7 @@ const AllotmentGrid = ({ rows, canEdit, suggestions = [], onCommit, listId = 'al
       {!visible.length && <p style={{ marginTop: '12px' }}>{rows.length ? 'No rows match.' : 'No passengers on this journey.'}</p>}
       {canEdit && visible.length > 0 && (
         <p style={{ fontSize: '0.8rem', marginTop: '10px' }}>
-          Tip: tick rows, or Shift-click / drag to pick a range and Ctrl/⌘-click to pick more. Type (or use Fill) to fill every selected cell, Delete to clear, paste a list to fill down, Ctrl/⌘+Z to undo. Changes save straight away.
+          Tip: tick rows, or Shift-click / drag to pick a range and Ctrl/⌘-click to pick more. Type (or use Fill) to fill every selected cell, Delete to clear, paste a list to fill down, Ctrl/⌘+Z to undo. Mark cancelled strikes the selected seats through (press it again to undo). Changes save straight away.
         </p>
       )}
     </div>

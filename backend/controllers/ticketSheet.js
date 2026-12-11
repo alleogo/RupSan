@@ -107,6 +107,7 @@ const buildJourneys = (tickets) => {
             ticket: String(t._id),
             passenger: String(p._id),
             allottedTo: p.allottedTo || "",
+            cancelled: Boolean(p.cancelled),
             name: p.name || "",
             position: p.position || "",
             trainNumber: d.trainNumber,
@@ -186,8 +187,9 @@ exports.getSheet = async (req, res) => {
     }
 };
 
-// PUT /ticket-sheet/:yatraId/allotments { changes: [{ ticket, passenger, allottedTo }] }
-// Each cell is saved on its own, so two editors working on different seats don't overwrite each other.
+// PUT /ticket-sheet/:yatraId/allotments { changes: [{ ticket, passenger, allottedTo?, cancelled? }] }
+// Each change sets "Allotted to", marks the seat cancelled (or not), or both. Each cell is saved on its
+// own, so two editors working on different seats don't overwrite each other.
 exports.saveAllotments = async (req, res) => {
     try {
         const yatra = await loadYatra(req, res);
@@ -204,12 +206,21 @@ exports.saveAllotments = async (req, res) => {
             if (!c || !mongoose.Types.ObjectId.isValid(c.ticket) || !mongoose.Types.ObjectId.isValid(c.passenger)) {
                 return res.status(400).json({ success: false, message: "One of the rows isn't on this sheet any more. Reload the sheet." });
             }
-            const value = String(c.allottedTo ?? "").replace(/\s+/g, " ").trim();
-            if (value.length > MAX_ALLOTTED) return res.status(400).json({ success: false, message: `"Allotted to" can be up to ${MAX_ALLOTTED} characters` });
+            const set = {};
+            if (c.allottedTo !== undefined) {
+                const value = String(c.allottedTo ?? "").replace(/\s+/g, " ").trim();
+                if (value.length > MAX_ALLOTTED) return res.status(400).json({ success: false, message: `"Allotted to" can be up to ${MAX_ALLOTTED} characters` });
+                set["details.passengers.$.allottedTo"] = value;
+            }
+            if (c.cancelled !== undefined) {
+                if (typeof c.cancelled !== "boolean") return res.status(400).json({ success: false, message: "Cancelled must be yes or no" });
+                set["details.passengers.$.cancelled"] = c.cancelled;
+            }
+            if (!Object.keys(set).length) return res.status(400).json({ success: false, message: "Nothing to save" });
             ops.push({
                 updateOne: {
                     filter: { _id: c.ticket, yatra: yatra._id, "details.passengers._id": c.passenger },
-                    update: { $set: { "details.passengers.$.allottedTo": value } }
+                    update: { $set: set }
                 }
             });
         }

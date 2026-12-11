@@ -9,7 +9,7 @@ const { readTickets, readTicketsFile, toDate } = require("../utils/ticketReader"
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
 const fail = (res, error) => res.status(error.status || 500).json({ success: false, message: error.message });
 
-// Keep the "Allotted to" names when a ticket is read again: same passenger name, or else same place in the list
+// Keep the "Allotted to" names (and seats marked cancelled) when a ticket is read again: same passenger name, or else same place in the list
 const keepAllotments = (oldDetails, details) => {
     const old = (oldDetails && oldDetails.passengers) || [];
     if (!old.length || !details || !details.passengers) return details;
@@ -20,7 +20,7 @@ const keepAllotments = (oldDetails, details) => {
         if (k < 0 && old[i] && !used.has(i)) k = i;
         if (k < 0) return p;
         used.add(k);
-        return { ...p, _id: old[k]._id, allottedTo: old[k].allottedTo || "" };
+        return { ...p, _id: old[k]._id, allottedTo: old[k].allottedTo || "", cancelled: Boolean(old[k].cancelled) };
     });
     return details;
 };
@@ -394,7 +394,7 @@ exports.updateDetails = async (req, res) => {
             if (!name) throw bad(`Passenger ${i + 1} needs a name`);
             const before = old.find(o => p && p._id && String(o._id) === String(p._id));
             return {
-                ...(before ? { _id: before._id, age: before.age, gender: before.gender, bookingStatus: before.bookingStatus, currentStatus: before.currentStatus, allottedTo: before.allottedTo } : {}),
+                ...(before ? { _id: before._id, age: before.age, gender: before.gender, bookingStatus: before.bookingStatus, currentStatus: before.currentStatus, allottedTo: before.allottedTo, cancelled: Boolean(before.cancelled) } : {}),
                 name,
                 position: text(p.position, 80)
             };

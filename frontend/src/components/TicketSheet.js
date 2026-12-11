@@ -26,9 +26,9 @@ const saveCsv = (lines, name) => {
 };
 
 export const downloadJourneyCsv = (journey, title) => {
-  const header = ['Allotted to', 'Name on ticket', 'Coach / Seat / Berth', 'Train No.', 'PNR'];
+  const header = ['Allotted to', 'Name on ticket', 'Coach / Seat / Berth', 'Train No.', 'PNR', 'Cancelled'];
   const lines = [header.map(csvCell).join(',')]
-    .concat(journey.rows.map(r => [r.allottedTo, r.name, r.position, r.trainNumber, r.pnr].map(csvCell).join(',')));
+    .concat(journey.rows.map(r => [r.allottedTo, r.name, r.position, r.trainNumber, r.pnr, r.cancelled ? 'Yes' : ''].map(csvCell).join(',')));
   saveCsv(lines, `${fileName(title || 'Yatra') || 'Yatra'} - ${fileName(journey.label)}.csv`);
 };
 
@@ -74,7 +74,8 @@ const when = (s) => String(s || '').replace(/^(\d{1,2}:\d{2})\s+(\d{1,2})-([A-Za
 
 const TrainInfo = ({ journey }) => {
   const passengers = journey.rows.length;
-  const allotted = journey.rows.filter(r => r.allottedTo).length;
+  const cancelled = journey.rows.filter(r => r.cancelled).length;
+  const allotted = journey.rows.filter(r => r.allottedTo && !r.cancelled).length;
   const fact = (label, value) => value ? (
     <div style={{ minWidth: 0 }}>
       <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
@@ -95,14 +96,15 @@ const TrainInfo = ({ journey }) => {
         {fact('Boarding at', boarding.length ? boarding.join(', ') : '')}
         {fact('Class', journey.classes.join(', '))}
         {fact('Tickets', `${journey.pnrs} PNR${journey.pnrs === 1 ? '' : 's'} · ${passengers} passenger${passengers === 1 ? '' : 's'}`)}
-        {fact('Allotted', `${allotted} of ${passengers}`)}
+        {fact('Allotted', `${allotted} of ${passengers - cancelled}`)}
+        {fact('Cancelled', cancelled ? `${cancelled} seat${cancelled === 1 ? '' : 's'}` : '')}
       </div>
     </section>
   );
 };
 
 // Journey drop-down, train info and the sheet. Shared with the public link page.
-export const JourneySheets = ({ journeys, storageKey, title, canEdit = false, suggestions, onCommit }) => {
+export const JourneySheets = ({ journeys, storageKey, title, canEdit = false, suggestions, onCommit, onCancel }) => {
   const [chosen, setChosen] = useState(() => {
     try { return localStorage.getItem(storageKey) || ''; } catch { return ''; }
   });
@@ -126,7 +128,7 @@ export const JourneySheets = ({ journeys, storageKey, title, canEdit = false, su
         <Button variant="default" style={{ width: 'auto' }} onClick={() => downloadJourneyCsv(journey, title)}>⬇ CSV</Button>
       </div>
       <TrainInfo journey={journey} />
-      <AllotmentGrid key={journey.key} rows={rows} canEdit={canEdit} suggestions={suggestions} onCommit={onCommit} />
+      <AllotmentGrid key={journey.key} rows={rows} canEdit={canEdit} suggestions={suggestions} onCommit={onCommit} onCancel={onCancel} />
     </div>
   );
 };
@@ -257,25 +259,27 @@ const TicketSheet = ({ yatraId, yatraTitle, active = true }) => {
   if (!data) return <p>Loading…</p>;
   const can = data.can || {};
 
-  // Change "Allotted to" right away on screen, then save; put it back if saving fails
-  const setAllotted = (values) => setData(d => ({
+  // Change "Allotted to" (or Cancelled) right away on screen, then save; put it back if saving fails
+  const setField = (field, values) => setData(d => ({
     ...d,
-    journeys: d.journeys.map(j => ({ ...j, rows: j.rows.map(r => (values.has(r.passenger) ? { ...r, allottedTo: values.get(r.passenger) } : r)) }))
+    journeys: d.journeys.map(j => ({ ...j, rows: j.rows.map(r => (values.has(r.passenger) ? { ...r, [field]: values.get(r.passenger) } : r)) }))
   }));
-  const commit = async (changes) => {
-    const before = new Map(changes.map(c => [c.row.passenger, c.row.allottedTo || '']));
-    setAllotted(new Map(changes.map(c => [c.row.passenger, c.value])));
+  const save = (field, fallback) => async (changes) => {
+    const before = new Map(changes.map(c => [c.row.passenger, c.row[field] ?? fallback]));
+    setField(field, new Map(changes.map(c => [c.row.passenger, c.value])));
     setSaveState('saving');
     try {
-      const res = await ticketSheetApi.saveAllotments(yatraId, changes.map(c => ({ ticket: c.row.ticket, passenger: c.row.passenger, allottedTo: c.value })));
+      const res = await ticketSheetApi.saveAllotments(yatraId, changes.map(c => ({ ticket: c.row.ticket, passenger: c.row.passenger, [field]: c.value })));
       setSaveState(res.data.missing ? res.data.message : 'saved');
       setData(d => ({ ...d, updatedAt: new Date().toISOString(), updatedBy: null }));
     } catch (err) {
-      setAllotted(before);
+      setField(field, before);
       setSaveState(err.response?.data?.message || 'Could not save. Check your connection and try again.');
       throw err;
     }
   };
+  const commit = save('allottedTo', '');
+  const commitCancel = save('cancelled', false);
 
   // --- sharing ---
   const shareUrl = data.shareToken ? `${window.location.origin}/sheet/${data.shareToken}` : '';
@@ -368,7 +372,7 @@ const TicketSheet = ({ yatraId, yatraTitle, active = true }) => {
       {can.manage && needs.length > 0 && <NeedsDetails yatraId={yatraId} items={needs} onChanged={load} onEnter={setDetailsFor} />}
 
       {data.journeys.length ? (
-        <JourneySheets journeys={data.journeys} storageKey={`seatJourney:${yatraId}`} title={yatraTitle} canEdit={can.edit} suggestions={data.suggestions} onCommit={commit} />
+        <JourneySheets journeys={data.journeys} storageKey={`seatJourney:${yatraId}`} title={yatraTitle} canEdit={can.edit} suggestions={data.suggestions} onCommit={commit} onCancel={commitCancel} />
       ) : (
         <div style={{ padding: '18px 0' }}>
           <p style={{ marginBottom: '6px' }}>No seats to allot yet.</p>

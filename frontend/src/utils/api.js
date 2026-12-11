@@ -105,7 +105,7 @@ export const yatraManagerApi = {
 // A yatra's seat allotment sheet
 export const ticketSheetApi = {
   get: (yatraId) => api.get(`/ticket-sheet/${yatraId}`),
-  saveAllotments: (yatraId, changes) => api.put(`/ticket-sheet/${yatraId}/allotments`, { changes }, { processing: false }), // [{ ticket, passenger, allottedTo }]; saves as you type
+  saveAllotments: (yatraId, changes) => api.put(`/ticket-sheet/${yatraId}/allotments`, { changes }, { processing: false }), // [{ ticket, passenger, allottedTo?, cancelled? }]; saves as you type
   shareLink: (yatraId, action) => api.post(`/ticket-sheet/${yatraId}/share-link`, { action }), // create | replace | off
   editorCandidates: (yatraId) => api.get(`/ticket-sheet/${yatraId}/editor-candidates`),
   setEditors: (yatraId, userIds) => api.put(`/ticket-sheet/${yatraId}/editors`, { userIds }),

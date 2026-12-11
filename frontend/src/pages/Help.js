@@ -122,6 +122,7 @@ const FAQS = [
       <li>Paste a list (one name per line, e.g. copied from Excel) to fill down. <strong>Delete</strong> clears; Ctrl/⌘+Z undoes.</li>
     </ul>
     <p>Changes save straight away. A name given more than one seat is flagged ⚑.</p>
+    <p>If a seat is cancelled, select it and press <strong>Mark cancelled</strong>. It stays on the sheet, struck through and tagged <em>Cancelled</em>, and isn't counted in <em>Allotted</em>. To undo, select it and press <strong>Not cancelled</strong>. Cancelled seats also show in the CSV.</p>
   </> },
   { g: 'manager', q: 'Who can see and edit the seat sheet?', a: <p>Participants approved for the yatra can view it. Press <strong>🔗 Share</strong> to make a view-only link for anyone, or to let chosen participants or managers of your centre fill in Allotted to. You can replace the link or turn it off at any time.</p> },
   { g: 'manager', q: 'How is the itinerary made?', a: <>
