@@ -22,11 +22,6 @@ const isoDay = (d) => {
   return t.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 };
 const dayLabel = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-const dayNumber = (iso, start) => {
-  if (!start) return null;
-  const n = Math.round((new Date(iso + 'T00:00:00Z') - new Date(start + 'T00:00:00Z')) / 86400000) + 1;
-  return n >= 1 ? n : null;
-};
 const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
 // Train journeys -> itinerary entries (departure, plus arrival when it's on another day)
@@ -122,10 +117,9 @@ const Itinerary = ({ yatraId, journeys = [], items = [], yatra, canEdit = false,
     catch (err) { alert(err.response?.data?.message || 'Could not remove it.'); }
   };
   const downloadCsv = () => {
-    const lines = [['Day', 'Date', 'Time', 'What', 'Place', 'Details'].map(csvCell).join(',')];
+    const lines = [['Date', 'Time', 'What', 'Place', 'Details'].map(csvCell).join(',')];
     days.forEach(d => d.entries.forEach(e => {
-      const n = d.date ? dayNumber(d.date, start) : null;
-      lines.push([n ? `Day ${n}` : '', d.date ? dayLabel(d.date) : 'Date not known', e.endTime ? `${e.time}–${e.endTime}` : e.time, e.title.replace(/^[^\p{L}\p{N}]+/u, ''), e.place, e.details].map(csvCell).join(','));
+      lines.push([d.date ? dayLabel(d.date) : 'Date not known', e.endTime ? `${e.time}–${e.endTime}` : e.time, e.title.replace(/^[^\p{L}\p{N}]+/u, ''), e.place, e.details].map(csvCell).join(','));
     }));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -151,11 +145,9 @@ const Itinerary = ({ yatraId, journeys = [], items = [], yatra, canEdit = false,
 
       <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '18px' }}>
         {days.map(d => {
-          const n = d.date ? dayNumber(d.date, start) : null;
           return (
             <li key={d.date || 'none'}>
               <h3 style={{ fontSize: '1rem', marginBottom: '8px', display: 'flex', gap: '8px', alignItems: 'baseline', flexWrap: 'wrap' }}>
-                {n && <span style={{ color: 'var(--accent-primary)' }}>Day {n}</span>}
                 <span>{d.date ? dayLabel(d.date) : 'Date not known'}</span>
               </h3>
               <ul style={{ listStyle: 'none', padding: 0, margin: 0, borderLeft: '2px solid var(--glass-border)' }}>
