@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import Button from './Button';
 import { ticketSheetApi } from '../utils/api';
+import { saveCsv } from '../utils/saveFile';
 
 // A yatra's itinerary, day by day. Train journeys come from the tickets, so they appear (and change)
 // by themselves as tickets are added, read or corrected. Managers can add other entries by hand
@@ -121,12 +122,7 @@ const Itinerary = ({ yatraId, journeys = [], items = [], yatra, canEdit = false,
     days.forEach(d => d.entries.forEach(e => {
       lines.push([d.date ? dayLabel(d.date) : 'Date not known', e.endTime ? `${e.time}–${e.endTime}` : e.time, e.title.replace(/^[^\p{L}\p{N}]+/u, ''), e.place, e.details].map(csvCell).join(','));
     }));
-    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${(title || 'Yatra').replace(/[^\w\-. ]+/g, '').trim() || 'Yatra'} - itinerary.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    saveCsv(lines, `${(title || 'Yatra').replace(/[^\w\-. ]+/g, '').trim() || 'Yatra'} - itinerary.csv`).catch(() => alert('Could not save the file.'));
   };
 
   return (

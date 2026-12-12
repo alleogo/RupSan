@@ -1,0 +1,27 @@
+{
+  "appId": "app.rupsan.yatra",
+  "appName": "RupSan",
+  "webDir": "www",
+  "server": {
+    "url": "https://rupsan.vercel.app",
+    "errorPath": "offline.html",
+    "androidScheme": "https"
+  },
+  "android": {
+    "appendUserAgent": "RupSanApp",
+    "allowMixedContent": false
+  },
+  "ios": {
+    "appendUserAgent": "RupSanApp",
+    "contentInset": "always",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "launchAutoHide": true,
+      "backgroundColor": "#050505",
+      "showSpinner": false
+    }
+  }
+}

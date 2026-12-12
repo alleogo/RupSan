@@ -12,6 +12,7 @@ import AccountSharing from '../components/ledger/AccountSharing';
 import UnassignedEntries from '../components/ledger/UnassignedEntries';
 import { transactionApi, yatraApi, getMediaUrl, accountAccessApi } from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
+import { saveFile } from '../utils/saveFile';
 import {
   formatINR, PAYMENT_TYPES, ONLINE_METHODS, PERIOD_PRESETS, periodParams, periodLabel, toMonth, labelStyle, pillStyle
 } from '../components/ledger/ledgerUtils';
@@ -247,12 +248,7 @@ const Ledger = () => {
       if (res.headers['x-export-truncated'] === 'true') {
         alert(`Only the first 10,000 of ${Number(res.headers['x-total-count']).toLocaleString('en-IN')} entries were exported. Narrow the period or filters to export the rest.`);
       }
-      const url = URL.createObjectURL(res.data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `ledger-${periodLabel(period).replace(/[^\w]+/g, '-').toLowerCase()}.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
+      await saveFile(res.data, `ledger-${periodLabel(period).replace(/[^\w]+/g, '-').toLowerCase()}.csv`);
     } catch (err) {
       alert('Could not export the entries.');
     } finally {

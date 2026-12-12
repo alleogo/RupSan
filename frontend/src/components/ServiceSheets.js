@@ -4,6 +4,7 @@ import Button from './Button';
 import MoreMenu from './MoreMenu';
 import { serviceApi } from '../utils/api';
 import { useWhenShownAgain } from '../utils/refresh';
+import { saveCsv } from '../utils/saveFile';
 
 // Services allotment for a yatra, shown as one table like a spreadsheet: a row per service, then
 // Devotee 1, Devotee 2, … (as many columns as the biggest service needs), then its details.
@@ -14,14 +15,6 @@ import { useWhenShownAgain } from '../utils/refresh';
 const norm = (s) => String(s || '').trim().toLowerCase();
 const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 const fileName = (s) => String(s || '').replace(/[^\w\-. ]+/g, '').trim();
-const saveCsv = (lines, name) => {
-  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
 const ALL = '__all__';
 
 const Modal = ({ label, children, onSubmit, width = '520px' }) => createPortal(

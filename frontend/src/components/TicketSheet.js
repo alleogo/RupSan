@@ -6,6 +6,7 @@ import TicketDetailsModal from './TicketDetailsModal';
 import Itinerary from './Itinerary';
 import { ticketSheetApi, ticketApi, getMediaUrl } from '../utils/api';
 import { useWhenShownAgain } from '../utils/refresh';
+import { saveCsv } from '../utils/saveFile';
 
 // A yatra's seat allotment and itinerary.
 // Itinerary: day by day; train journeys come from the tickets, other entries are added by managers.
@@ -18,14 +19,6 @@ const fullName = (u) => `${u.firstName} ${u.lastName || ''}`.trim();
 const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 const fileName = (s) => s.replace(/[^\w\-. >]+/g, '').replace(/>/g, 'to').trim();
 
-const saveCsv = (lines, name) => {
-  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
 
 export const downloadJourneyCsv = (journey, title) => {
   const merged = Boolean(journey.parts);

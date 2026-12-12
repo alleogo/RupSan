@@ -11,6 +11,8 @@ const notify = () => listeners.forEach(fn => fn());
 
 export const isInstalledApp = () => {
   try {
+    // The RupSan Android / iOS app
+    if (window.Capacitor?.isNativePlatform?.()) return true;
     return window.matchMedia('(display-mode: standalone)').matches ||
       window.matchMedia('(display-mode: fullscreen)').matches ||
       window.navigator.standalone === true;

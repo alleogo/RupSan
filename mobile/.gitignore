@@ -1,0 +1,4 @@
+node_modules/
+# Web icons the icon generator also makes; the apps don't use them
+icons/
+www/manifest.json
