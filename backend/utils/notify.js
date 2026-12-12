@@ -1,5 +1,6 @@
 const User = require("../models/User");
 const mailSender = require("./mailSender");
+const { pushToUsers } = require("./push");
 
 // Helpers for notification emails and safe text handling
 
@@ -27,10 +28,12 @@ const sendToAll = async (recipients, subject, buildHtml) => {
 
 // Email the admin and co-admins of a centre; `buildHtml` receives each recipient so the greeting can use
 // their name. If the centre has no admins yet, the Super Admin is told instead so nothing is missed.
-const notifyCentreAdmins = async (centreId, subject, buildHtml) => {
+// `push` ({ title, body, url }) also sends a notification to their phones (the RupSan app).
+const notifyCentreAdmins = async (centreId, subject, buildHtml, push) => {
     let recipients = centreId ? await User.find({ role: "Admin", centreId }).select("email firstName") : [];
     if (!recipients.length) recipients = await User.find({ role: "SuperAdmin" }).select("email firstName");
-    return sendToAll(recipients, subject, buildHtml);
+    const [count] = await Promise.all([sendToAll(recipients, subject, buildHtml), push ? pushToUsers(recipients, push) : 0]);
+    return count;
 };
 
 module.exports = { escapeHtml, escapeRegex, getSiteUrl, notifyCentreAdmins };

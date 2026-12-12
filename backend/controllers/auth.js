@@ -171,7 +171,8 @@ exports.register = async (req, res) => {
                 (admin) => `<p>Dear ${escapeHtml(admin.firstName)},</p>
                  <p><b>${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}</b> (${escapeHtml(user.email)}) has signed up as a Manager and is waiting for your approval.</p>
                  <p>Please <a href="${siteUrl}/">log in to the dashboard</a> to approve or reject this request.</p>
-                 <p>Thank you!</p>`
+                 <p>Thank you!</p>`,
+                { title: "Manager waiting for approval", body: `${user.firstName} ${user.lastName} signed up as a manager.`, url: "/" }
             );
             console.log(`[register] Sent manager approval request for ${user.email} to ${adminCount} admin(s)`);
         }

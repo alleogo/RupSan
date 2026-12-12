@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import { yatraApi, expenseRequestApi, ticketApi, registrationApi, reviewApi, getMediaUrl, getImageUrl } from '../utils/api';
@@ -71,6 +71,12 @@ const YatraDetails = () => {
     return TABS.includes(t) ? t : 'expenses';
   });
   const [loadedTabs, setLoadedTabs] = useState(() => new Set());
+  // Opening a link to another tab while this yatra is open (e.g. tapping a notification) switches to it
+  const { search } = useLocation();
+  useEffect(() => {
+    const t = new URLSearchParams(search).get('tab');
+    if (TABS.includes(t)) setActiveTab(t);
+  }, [search]);
   useEffect(() => { if (KEPT.includes(activeTab)) setLoadedTabs(s => (s.has(activeTab) ? s : new Set([...s, activeTab]))); }, [activeTab]);
   
   const [yatra, setYatra] = useState(null);

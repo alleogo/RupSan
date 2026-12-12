@@ -5,6 +5,7 @@ const Yatra = require("../models/Yatra");
 const User = require("../models/User");
 const YatraRegistration = require("../models/YatraRegistration");
 const mailSender = require("../utils/mailSender");
+const { pushToUsers } = require("../utils/push");
 const { escapeHtml, getSiteUrl } = require("../utils/notify");
 const { canSeeYatra, canManageYatra } = require("../utils/yatraAccess");
 const { readExpenseFields, uploadExpenseProof } = require("./expense");
@@ -63,9 +64,13 @@ const mail = async (people, subject, html) => {
     }
 };
 const managersOf = (yatra) => User.find({ _id: { $in: [yatra.createdBy, ...(yatra.managers || [])] } }).select("email firstName");
+// HTML to plain text, for push notifications
+const plain = (html) => String(html || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 const tellManagers = async (req, yatra, request, intro) => {
     const link = `${getSiteUrl(req)}/yatra/${yatra._id}`;
-    await mail(await managersOf(yatra), `Expense request: ${yatra.title}`, (m) =>
+    const managers = await managersOf(yatra);
+    await pushToUsers(managers, { title: `Expense request: ${yatra.title}`, body: `${plain(intro)} ${request.name} · ${inr(request.amount)}`, url: `/yatra/${yatra._id}?tab=expenseRequests` });
+    await mail(managers, `Expense request: ${yatra.title}`, (m) =>
         `<p>Dear ${escapeHtml(m.firstName)},</p>
          <p>${intro}</p>
          <p><b>${escapeHtml(request.name)}</b> · ${escapeHtml(request.category)} · ${inr(request.amount)}</p>
@@ -75,6 +80,7 @@ const tellRequester = async (req, yatra, request, intro, comment) => {
     const person = await User.findById(request.requestedBy).select("email firstName");
     if (!person) return;
     const link = `${getSiteUrl(req)}/yatra/${yatra._id}`;
+    await pushToUsers(person, { title: `Your expense request: ${yatra.title}`, body: `${plain(intro)}${comment ? ` Comment: ${comment}` : ""}`, url: `/yatra/${yatra._id}?tab=expenseRequests` });
     await mail([person], `Your expense request: ${yatra.title}`, (p) =>
         `<p>Dear ${escapeHtml(p.firstName)},</p>
          <p>${intro}</p>

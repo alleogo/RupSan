@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useContext } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
 import Login from './pages/Login';
@@ -17,7 +17,8 @@ import PublicTicketSheet from './pages/PublicTicketSheet';
 import Help from './pages/Help';
 import ForgotPassword from './pages/ForgotPassword';
 import { AuthProvider, AuthContext } from './context/AuthContext';
-import { PendingProvider } from './context/PendingContext';
+import { PendingProvider, usePending } from './context/PendingContext';
+import { startPush } from './utils/push';
 import BackgroundDesign from './components/BackgroundDesign';
 import ProcessingPopup from './components/ProcessingPopup';
 import './index.css';
@@ -29,6 +30,23 @@ const AppContent = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   useEffect(() => { setMenuOpen(false); }, [location.pathname]);
+
+  // In the RupSan app: notifications once signed in. Tapping one opens its page; one arriving while the
+  // app is open shows as a notice and refreshes what's waiting.
+  const navigate = useNavigate();
+  const { refresh, showNotice } = usePending();
+  const signedIn = Boolean(user);
+  useEffect(() => {
+    if (!signedIn) return;
+    startPush({
+      onOpen: (url) => { if (typeof url === 'string' && url.startsWith('/')) navigate(url); },
+      onArrive: (note) => {
+        refresh();
+        const url = note?.data?.url;
+        showNotice({ text: [note?.title, note?.body].filter(Boolean).join(': '), to: typeof url === 'string' && url.startsWith('/') ? url : '/' });
+      }
+    }).catch(() => {});
+  }, [signedIn, navigate, refresh, showNotice]);
 
   return (
     <div className={`app-container${user ? ' has-sidebar' : ''}`}>

@@ -86,6 +86,7 @@ app.use("/api/v1/role-request", require("./routes/roleRequest"));
 app.use("/api/v1/centres", require("./routes/centre"));
 app.use("/api/v1/account-access", require("./routes/accountAccess"));
 app.use("/api/v1/pending", require("./routes/pending"));
+app.use("/api/v1/devices", require("./routes/device"));
 
 // Start Cron Jobs
 const { runYatraReviewJob } = require("./utils/cron");

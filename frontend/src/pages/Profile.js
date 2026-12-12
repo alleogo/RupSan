@@ -7,6 +7,7 @@ import api, { settingsApi, getImageUrl, centreApi, userApi } from '../utils/api'
 import AadharCardLink from '../components/AadharCardLink';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 import ManagerAccessCard from '../components/ManagerAccessCard';
+import AppNotifications from '../components/AppNotifications';
 
 const Profile = () => {
   const { user, setUser } = useContext(AuthContext);
@@ -230,7 +231,8 @@ const Profile = () => {
   return (
     <div className="animate-fade-in" style={{ padding: '20px', maxWidth: '600px', margin: '0 auto' }}>
       <h2 style={{ marginBottom: '20px' }}>My Profile</h2>
-      
+      <AppNotifications />
+
       <Card>
         <div style={{ marginBottom: '20px' }}>
           <h3>Personal Information</h3>

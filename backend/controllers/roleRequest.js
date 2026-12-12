@@ -61,7 +61,8 @@ exports.createRequest = async (req, res) => {
              <p><b>${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}</b> (${escapeHtml(user.email)}) has requested manager access from ${describeWindow(window.start, window.end)}.</p>
              <p><b>Reason:</b> ${escapeHtml(reason)}</p>
              <p>Please <a href="${siteUrl}/">log in to the dashboard</a> to approve or reject this request.</p>
-             <p>Thank you!</p>`
+             <p>Thank you!</p>`,
+            { title: "Manager access request", body: `${user.firstName} ${user.lastName} asked for manager access.`, url: "/" }
         );
         console.log(`[createRequest] Manager access request from ${user.email} sent to ${adminCount} admin(s)`);
 

@@ -1,5 +1,6 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
 import api from '../utils/api';
+import { forgetDevice } from '../utils/push';
 
 export const AuthContext = createContext();
 
@@ -69,6 +70,8 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    // This phone (the RupSan app) stops getting this person's notifications
+    forgetDevice(localStorage.getItem('token'));
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setUser(null);

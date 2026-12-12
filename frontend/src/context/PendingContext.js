@@ -69,7 +69,7 @@ export const PendingProvider = ({ children }) => {
   }, [notice]);
 
   return (
-    <PendingContext.Provider value={{ counts, refresh }}>
+    <PendingContext.Provider value={{ counts, refresh, showNotice: setNotice }}>
       {children}
       {notice && (
         <div className="pending-toast" role="status">

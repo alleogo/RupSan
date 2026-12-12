@@ -3,6 +3,7 @@ const Yatra = require("../models/Yatra");
 const User = require("../models/User");
 const uploadImageToCloudinary = require("../utils/cloudinaryUploader");
 const mailSender = require("../utils/mailSender");
+const { pushToUsers } = require("../utils/push");
 
 // Never send password hashes or private Aadhaar details with a registration
 const USER_FIELDS = "firstName lastName email phoneNumber centreId role verificationStatus aadharCard.uploadedAt";
@@ -114,6 +115,7 @@ exports.registerForYatra = async (req, res) => {
             );
             console.log(`[registerForYatra] Sent enrollment request for ${user.email} to manager ${manager.email}`);
         }
+        await pushToUsers(managers, { title: `New enrolment: ${yatra.title}`, body: `${user.firstName} ${user.lastName} enrolled and is waiting for approval.`, url: `/yatra/${yatra._id}?tab=requests` });
 
         return res.status(201).json({
             success: true,
@@ -146,6 +148,7 @@ exports.updateRegistrationDetails = async (req, res) => {
             return res.status(403).json({ success: false, message: "Only this Yatra's manager can update its registrations" });
         }
 
+        const before = { amountToBePaid: existing.amountToBePaid || 0, paid: (existing.paidOnline || 0) + (existing.paidCash || 0) };
         const registration = await YatraRegistration.findByIdAndUpdate(
             registrationId, 
             { $set: amounts }, 
@@ -164,6 +167,20 @@ exports.updateRegistrationDetails = async (req, res) => {
             
             // Re-populate user to return updated name
             await registration.populate({ path: "user", select: USER_FIELDS, populate: { path: "centreId", select: "name" } });
+        }
+
+        // Tell the person when what they owe or have paid changed (not for remarks or name fixes)
+        const after = { amountToBePaid: registration.amountToBePaid || 0, paid: (registration.paidOnline || 0) + (registration.paidCash || 0) };
+        if (registration.status === "Approved" && (after.amountToBePaid !== before.amountToBePaid || after.paid !== before.paid)) {
+            const rupees = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
+            const left = Math.max(0, after.amountToBePaid - after.paid);
+            await pushToUsers(registration.user, {
+                title: `Payment update: ${registration.yatra.title}`,
+                body: after.paid !== before.paid
+                    ? `Paid so far: ${rupees(after.paid)}. ${left ? `Left to pay: ${rupees(left)}.` : "Nothing left to pay."}`
+                    : `Your amount is now ${rupees(after.amountToBePaid)}. ${left ? `Left to pay: ${rupees(left)}.` : "Nothing left to pay."}`,
+                url: `/yatra/${registration.yatra._id}`
+            });
         }
 
         return res.status(200).json({
@@ -245,13 +262,19 @@ exports.approveRegistration = async (req, res) => {
         if (!["Approve", "Reject"].includes(action)) {
             return res.status(400).json({ success: false, message: "Action must be Approve or Reject" });
         }
-        const wasApproved = registration.status === "Approved";
+        const previousStatus = registration.status;
+        const wasApproved = previousStatus === "Approved";
         registration.status = action === "Approve" ? "Approved" : "Rejected";
         // Newly approved people owe the yatra's fee; approving again keeps an amount a manager set by hand
         if (action === "Approve" && !wasApproved) {
             registration.amountToBePaid = registration.yatra.registrationFee;
         }
         await registration.save();
+        if (registration.status !== previousStatus) {
+            await pushToUsers(registration.user, registration.status === "Approved"
+                ? { title: `You're in: ${registration.yatra.title}`, body: "Your enrolment was approved. Open the yatra to see the details and what's left to pay.", url: `/yatra/${registration.yatra._id}` }
+                : { title: `Enrolment not approved: ${registration.yatra.title}`, body: "Your enrolment wasn't approved. Contact the yatra's manager if you have questions.", url: `/yatra/${registration.yatra._id}` });
+        }
 
         return res.status(200).json({
             success: true,
@@ -373,6 +396,7 @@ exports.addRegistrationManually = async (req, res) => {
              <p><a href="${getSiteUrl(req)}/yatra/${yatra._id}">Open the Yatra page</a> to see the details and what is left to pay.</p>
              <p>Thank you!</p>`
         );
+        await pushToUsers(person, { title: `You've been added to ${yatra.title}`, body: "Open the yatra to see the details and what's left to pay.", url: `/yatra/${yatra._id}` });
 
         return res.status(201).json({ success: true, message: "Added to the Registrations Log", registration });
     } catch (error) {

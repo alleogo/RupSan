@@ -95,7 +95,8 @@ exports.updateProfile = async (req, res) => {
                 (admin) => `<p>Dear ${escapeHtml(admin.firstName)},</p>
                  <p><b>${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}</b> (${escapeHtml(user.email)}) is a manager and has chosen ${escapeHtml(user.centreId.name)} as their centre.</p>
                  <p>Please <a href="${siteUrl}/">log in to the dashboard</a> to approve or reject them as a manager of your centre.</p>
-                 <p>Thank you!</p>`
+                 <p>Thank you!</p>`,
+                { title: "Manager waiting for approval", body: `${user.firstName} ${user.lastName} chose ${user.centreId.name} as their centre.`, url: "/" }
             );
         }
         const message = managerNeedsApproval
@@ -210,7 +211,8 @@ exports.requestVerification = async (req, res) => {
                  <p><b>${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}</b> (${escapeHtml(user.email)}) has requested account verification.</p>
                  <p>Phone: ${escapeHtml(user.phoneNumber)}<br/>Centre: ${escapeHtml(user.centreId.name)}</p>
                  <p>Please <a href="${siteUrl}/">log in to the dashboard</a> to check their Aadhaar card and verify or reject this request.</p>
-                 <p>Thank you!</p>`
+                 <p>Thank you!</p>`,
+                { title: "New verification request", body: `${user.firstName} ${user.lastName} asked to be verified.`, url: "/" }
             );
             console.log(`[requestVerification] Sent verification request for ${user.email} to ${adminCount} recipient(s)`);
         }
