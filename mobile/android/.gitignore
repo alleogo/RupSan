@@ -104,3 +104,6 @@ app/src/main/res/xml/config.xml
 keystore.properties
 *.jks
 *.keystore
+
+# Firebase settings for this app (download from the Firebase console; kept out of git)
+google-services.json

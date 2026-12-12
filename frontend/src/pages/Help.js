@@ -45,6 +45,11 @@ const FAQS = [
     </ul>
     <p>The button disappears once the app is installed.</p>
   </> },
+  { g: 'start', q: 'How do I get notifications on my phone?', a: <>
+    <p>Notifications come through the <strong>RupSan Android app</strong>. After you log in, the app asks once to allow notifications; tap <strong>Allow</strong>. You can check they're working with <strong>Profile › Notifications › Send a test notification</strong>.</p>
+    <p>You're told when something needs you or changes for you: your enrolment is approved, a manager changes what you owe or records a payment, your expense request is sent back, accepted or settled. Managers hear about new enrolments and expense requests, and admins about verification and manager requests. Tapping a notification opens that page.</p>
+    <p>To stop them, log out of the app, or turn them off in your phone's <strong>Settings › Apps › RupSan › Notifications</strong>. Emails are still sent as before.</p>
+  </> },
 
   // --- Participants ---
   { g: 'participant', q: "Why can't I enrol in a yatra?", a: <>
