@@ -11,7 +11,7 @@ import SuperAdminHome from '../components/SuperAdminHome';
 import { canManageYatra, visibilityLabel, managerNames } from '../utils/yatraAccess';
 import { YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 import { usePending } from '../context/PendingContext';
-import { useOnChange } from '../utils/refresh';
+import { useOnChange, useOnReturn } from '../utils/refresh';
 
 const Dashboard = () => {
   const [ledgerSummary, setLedgerSummary] = useState({ totalIncome: 0, totalExpense: 0, balance: 0 });
@@ -67,6 +67,11 @@ const Dashboard = () => {
     userApi.getUnverified().then(res => res.data.success && setUnverifiedUsers(res.data.users)).catch(() => {});
     authApi.getPendingManagers().then(res => res.data.success && setPendingManagers(res.data.managers)).catch(() => {});
   });
+  // Yatras (dates, fee, status) and my amounts, fresh when coming back to the app
+  useOnReturn(() => {
+    yatraApi.getAll().then(res => res.data.success && setYatras(res.data.yatras)).catch(() => {});
+    if (user?.role === 'Participant') registrationApi.myRegistrations().then(res => res.data.success && setMyRegistrations(res.data.registrations)).catch(() => {});
+  }, Boolean(user) && user?.role !== 'SuperAdmin');
   const myStamp = user?.role === 'Participant' && counts ? JSON.stringify(counts.me?.enrolments || {}) : null;
   useOnChange(myStamp, () => {
     registrationApi.myRegistrations().then(res => res.data.success && setMyRegistrations(res.data.registrations)).catch(() => {});

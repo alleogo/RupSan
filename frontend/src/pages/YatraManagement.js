@@ -8,6 +8,7 @@ import VisibilityPicker from '../components/VisibilityPicker';
 import { canManageYatra, isYatraManager, userCentreId, visibilityLabel, managerNames } from '../utils/yatraAccess';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 import { usePending } from '../context/PendingContext';
+import { useOnReturn } from '../utils/refresh';
 
 const YatraManagement = () => {
   const { counts } = usePending();
@@ -50,6 +51,8 @@ const YatraManagement = () => {
     };
     fetchData();
   }, [user, navigate]);
+  // Yatras another manager added or changed, fresh when coming back to the app
+  useOnReturn(() => { yatraApi.getAll().then(res => res.data.success && setYatras(res.data.yatras)).catch(() => {}); }, Boolean(user));
 
   const handleCreateYatra = async (e) => {
     e.preventDefault();

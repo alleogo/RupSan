@@ -19,7 +19,7 @@ import ConfirmDelete from '../components/ConfirmDelete';
 import ExpenseRequests, { requestsNeedingAction } from '../components/ExpenseRequests';
 import ImageCropper, { YATRA_CARD_ASPECT, YATRA_CARD_ASPECT_CSS } from '../components/ImageCropper';
 import { usePending } from '../context/PendingContext';
-import { useOnChange } from '../utils/refresh';
+import { useOnChange, useOnReturn } from '../utils/refresh';
 
 // Money totals over the registrations log: the total to be collected (everyone's amount to be paid), what's
 // been collected (online + cash), and what's still to be collected.
@@ -201,12 +201,45 @@ const YatraDetails = () => {
     registrationApi.getAll(id, { status: 'Approved' }).then(res => res.data.success && setRegistrationsLog(res.data.registrations)).catch(() => {});
   }, [id]);
   useOnChange(counts && canManage ? (counts.enrolments?.byYatra?.[id]?.stamp || 'none') : null, reloadRegistrations);
+  // Another manager added, edited, approved or removed a registration
+  useOnChange(counts && canManage ? (counts.registrations?.[id] || 'none') : null, reloadRegistrations);
   useOnChange(counts ? (counts.me?.enrolments?.[id] || 'none') : null, () => {
     registrationApi.myStatus(id).then(res => {
       const reg = res.data.success ? res.data.registration : null;
       setMyRegStatus(reg); setMyRegDetails(reg);
     }).catch(() => {});
   });
+
+  // Show what others changed while this page was open: the yatra itself (fee, dates, status…), my enrolment,
+  // and the tab that's open. (The sections kept loaded in the background refresh themselves.)
+  const isStaff = user?.role === 'Admin' || user?.role === 'Manager';
+  const reloadTab = useCallback((tab) => {
+    if (tab === 'tickets' && isStaff) {
+      ticketApi.getAll(id).then(res => { if (res.data.success) { setTickets(res.data.tickets); setCancelledTickets(res.data.cancelled || {}); } }).catch(() => {});
+    }
+    if ((tab === 'registrationsLog' || tab === 'requests') && isStaff) reloadRegistrations();
+    if (tab === 'reviews') reviewApi.getAll(id).then(res => res.data.success && setReviews(res.data.reviews)).catch(() => {});
+  }, [id, isStaff, reloadRegistrations]);
+  const reloadPage = useCallback(() => {
+    yatraApi.getById(id).then(res => {
+      if (!res.data.success) return;
+      setYatra(res.data.yatra);
+      setCanManage(Boolean(res.data.canManage));
+      setCanDelete(Boolean(res.data.canDelete));
+    }).catch(() => {});
+    registrationApi.myStatus(id).then(res => {
+      if (!res.data.success) return;
+      setMyRegStatus(res.data.registration); setMyRegDetails(res.data.registration);
+    }).catch(() => {});
+    reloadTab(activeTab);
+  }, [id, activeTab, reloadTab]);
+  useOnReturn(reloadPage, !loading && Boolean(yatra));
+  // Switching to a tab that isn't kept loaded shows it fresh
+  const shownTab = React.useRef(activeTab);
+  useEffect(() => {
+    if (shownTab.current !== activeTab && !loading) reloadTab(activeTab);
+    shownTab.current = activeTab;
+  }, [activeTab, loading, reloadTab]);
 
   /* --- Ticket Handlers --- */
   // What was read from a ticket's PDF, for the Tickets tab
@@ -717,7 +750,10 @@ const YatraDetails = () => {
                         <td style={{ padding: '12px' }}>₹{reg.amountToBePaid || 0}</td>
                         <td style={{ padding: '12px', color: 'var(--accent-success)' }}>₹{reg.paidOnline || 0}</td>
                         <td style={{ padding: '12px', color: 'var(--accent-success)' }}>₹{reg.paidCash || 0}</td>
-                        <td style={{ padding: '12px', color: left > 0 ? 'var(--accent-danger)' : 'var(--accent-success)' }}>₹{left}</td>
+                        <td style={{ padding: '12px', color: left > 0 ? 'var(--accent-danger)' : 'var(--accent-success)' }}>
+                          ₹{Math.max(0, left)}
+                          {left < 0 && <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>paid ₹{-left} extra</div>}
+                        </td>
                         <td style={{ padding: '12px', fontSize: '0.9rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxWidth: '280px', color: reg.remark ? 'inherit' : 'var(--text-secondary)' }}>{reg.remark || '—'}</td>
                         <td style={{ padding: '12px' }}>
                           {isYatraOwner && (

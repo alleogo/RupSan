@@ -12,6 +12,8 @@ const YatraRegistration = require("../models/YatraRegistration");
 //                  (the Yatra Management badge) only counts active yatras I'm a manager or co-manager of, the
 //                  ones listed under my yatras there: not finished yatras, and not other managers' yatras that
 //                  I can also handle as a centre admin.
+//   registrations  per yatra I can manage, a stamp of all its registrations (added, edited, approved,
+//                  removed), so an open Registrations Log shows another manager's changes
 //   me             my own role and statuses, and my enrolments, so my page updates when someone acts on them
 // Each count comes with a "stamp" (count and latest change), so lists also refresh when one request is
 // handled and another arrives between two checks.
@@ -49,11 +51,19 @@ exports.counts = async (req, res) => {
         if (!me) return res.status(401).json({ success: false, message: "Please log in again" });
 
         let enrolments = { count: 0, byYatra: {} };
+        let registrations = {};
         if (yatraIds.length) {
-            const rows = await YatraRegistration.aggregate([
-                { $match: { yatra: { $in: yatraIds.map(y => y._id) }, status: "Pending" } },
-                { $group: { _id: "$yatra", n: { $sum: 1 }, last: { $max: "$updatedAt" } } }
+            const [rows, all] = await Promise.all([
+                YatraRegistration.aggregate([
+                    { $match: { yatra: { $in: yatraIds.map(y => y._id) }, status: "Pending" } },
+                    { $group: { _id: "$yatra", n: { $sum: 1 }, last: { $max: "$updatedAt" } } }
+                ]),
+                YatraRegistration.aggregate([
+                    { $match: { yatra: { $in: yatraIds.map(y => y._id) } } },
+                    { $group: { _id: "$yatra", n: { $sum: 1 }, last: { $max: "$updatedAt" } } }
+                ])
             ]);
+            registrations = Object.fromEntries(all.map(r => [String(r._id), stampOf(r.n, r.last)]));
             const mine = new Set(yatraIds
                 .filter(y => ["Upcoming", "Ongoing"].includes(y.status) &&
                     (String(y.createdBy) === String(user.id) || (y.managers || []).some(m => String(m) === String(user.id))))
@@ -67,7 +77,7 @@ exports.counts = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            verifications, managers, enrolments,
+            verifications, managers, enrolments, registrations,
             me: {
                 role: me.role, status: me.status, verificationStatus: me.verificationStatus,
                 // Status and when it last changed (approval, or a manager revising the amounts), so my open pages

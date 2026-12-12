@@ -31,8 +31,9 @@ export const usePolling = (fn, ms, enabled = true) => {
   }, [ms, enabled]);
 };
 
-// Run `fn` each time `active` turns true again (not when first shown): sections that stay loaded in the
-// background use this to refresh quietly when they're opened.
+// Run `fn` each time `active` turns true again (not when first shown), and when the person comes back to
+// the browser tab or app while it's showing: sections that stay loaded in the background use this to
+// refresh quietly, so they show what others changed in the meantime.
 export const useWhenShownAgain = (active, fn) => {
   const fnRef = useRef(fn);
   fnRef.current = fn;
@@ -41,6 +42,32 @@ export const useWhenShownAgain = (active, fn) => {
     if (active && !was.current) fnRef.current();
     was.current = active;
   }, [active]);
+  useOnReturn(fn, active);
+};
+
+// Run `fn` when the person comes back to the browser tab or app (not more than once every 10 seconds),
+// and every 5 minutes while it stays on screen.
+export const useOnReturn = (fn, enabled = true) => {
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let hiddenAt = 0, last = Date.now();
+    const run = () => { last = Date.now(); fnRef.current(); };
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      if (Date.now() - last >= 10000 || (hiddenAt && Date.now() - hiddenAt >= 10000)) run();
+    };
+    const onFocus = () => { if (document.visibilityState === 'visible' && Date.now() - last >= 10000) run(); };
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') run(); }, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [enabled]);
 };
 
 // Run `fn` when `value` changes (e.g. a pending-requests stamp). null means "not known yet": the first
