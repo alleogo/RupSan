@@ -5,7 +5,7 @@
   "description": "RupSan Android and iOS apps (Capacitor). They open the live site, so website updates reach the apps without a new release.",
   "scripts": {
     "sync": "cap sync",
-    "icons": "capacitor-assets generate --android --ios --iconBackgroundColor '#050505' --iconBackgroundColorDark '#050505' --splashBackgroundColor '#050505' --splashBackgroundColorDark '#050505'",
+    "icons": "capacitor-assets generate --android --ios --iconBackgroundColor '#050505' --iconBackgroundColorDark '#050505' --splashBackgroundColor '#050505' --splashBackgroundColorDark '#050505' && node shrink-images.js",
     "android:apk": "cap sync android && cd android && ./gradlew assembleRelease",
     "ios:open": "cap sync ios && cap open ios"
   },
