@@ -599,7 +599,7 @@ const YatraDetails = () => {
           <div className="stat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
             <div style={{ background: 'rgba(var(--tint-rgb),0.05)', padding: '12px', borderRadius: '8px', textAlign: 'center' }}>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Total Amount</p>
-              <p style={{ fontSize: '1.3rem', fontWeight: '700' }}>₹{myRegDetails.amountToBePaid || yatra.registrationFee}</p>
+              <p style={{ fontSize: '1.3rem', fontWeight: '700' }}>₹{myRegDetails.amountToBePaid ?? yatra.registrationFee}</p>
             </div>
             <div style={{ background: 'rgba(16,185,129,0.1)', padding: '12px', borderRadius: '8px', textAlign: 'center' }}>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Paid</p>
@@ -607,7 +607,7 @@ const YatraDetails = () => {
             </div>
             <div style={{ background: 'rgba(239,68,68,0.1)', padding: '12px', borderRadius: '8px', textAlign: 'center' }}>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Remaining</p>
-              <p style={{ fontSize: '1.3rem', fontWeight: '700', color: 'var(--accent-danger)' }}>₹{Math.max(0, (myRegDetails.amountToBePaid || yatra.registrationFee) - (myRegDetails.paidOnline || 0) - (myRegDetails.paidCash || 0))}</p>
+              <p style={{ fontSize: '1.3rem', fontWeight: '700', color: 'var(--accent-danger)' }}>₹{Math.max(0, (myRegDetails.amountToBePaid ?? yatra.registrationFee) - (myRegDetails.paidOnline || 0) - (myRegDetails.paidCash || 0))}</p>
             </div>
           </div>
         </div>

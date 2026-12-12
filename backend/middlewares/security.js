@@ -43,5 +43,7 @@ exports.securityHeaders = (req, res, next) => {
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.removeHeader("X-Powered-By");
+    // API answers are personal and change often (amounts paid, statuses): never keep a cached copy
+    if (req.path.startsWith("/api/")) res.setHeader("Cache-Control", "no-store");
     next();
 };

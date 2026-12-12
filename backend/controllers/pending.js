@@ -44,7 +44,7 @@ exports.counts = async (req, res) => {
             isAdmin ? summary(User, { role: "Participant", verificationStatus: "Pending", centreId: centre }) : null,
             isAdmin ? summary(User, { role: "Manager", status: "Pending", centreId: centre }) : null,
             staff ? Yatra.find(managedYatraFilter(user)).select("createdBy managers status").lean() : [],
-            YatraRegistration.find({ user: user.id }).select("yatra status").lean()
+            YatraRegistration.find({ user: user.id }).select("yatra status updatedAt").lean()
         ]);
         if (!me) return res.status(401).json({ success: false, message: "Please log in again" });
 
@@ -70,7 +70,9 @@ exports.counts = async (req, res) => {
             verifications, managers, enrolments,
             me: {
                 role: me.role, status: me.status, verificationStatus: me.verificationStatus,
-                enrolments: Object.fromEntries(mine.filter(r => r.yatra).map(r => [String(r.yatra), r.status]))
+                // Status and when it last changed (approval, or a manager revising the amounts), so my open pages
+                // fetch it again whenever a manager changes anything on my enrolment
+                enrolments: Object.fromEntries(mine.filter(r => r.yatra).map(r => [String(r.yatra), `${r.status}:${r.updatedAt ? new Date(r.updatedAt).getTime() : 0}`]))
             }
         });
     } catch (error) {

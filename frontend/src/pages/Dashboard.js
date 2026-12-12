@@ -100,7 +100,8 @@ const Dashboard = () => {
   const YatraCard = ({ yatra, isPast = false }) => {
     const myReg = myRegMap[yatra._id];
     const paidTotal = (myReg?.paidOnline || 0) + (myReg?.paidCash || 0);
-    const leftToPay = myReg ? Math.max(0, (myReg.amountToBePaid || 0) - paidTotal) : null;
+    const myAmount = myReg ? (myReg.amountToBePaid ?? yatra.registrationFee ?? 0) : 0;
+    const leftToPay = myReg ? Math.max(0, myAmount - paidTotal) : null;
     const statusColor = yatra.status === 'Ongoing' ? 'var(--accent-success)' : yatra.status === 'Completed' ? 'var(--text-secondary)' : 'var(--accent-primary)';
     const statusBg = yatra.status === 'Ongoing' ? 'rgba(16,185,129,0.15)' : yatra.status === 'Completed' ? 'rgba(var(--tint-rgb),0.08)' : 'rgba(212,175,55,0.15)';
 
@@ -136,7 +137,7 @@ const Dashboard = () => {
           <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '3px' }}>🌐 {visibilityLabel(yatra)}</p>
           {user?.role === 'Participant' && myReg?.status === 'Approved' && (
             <div style={{ marginTop: '10px', padding: '10px', background: 'rgba(99,102,241,0.07)', borderRadius: '8px', fontSize: '0.84rem', borderLeft: '3px solid var(--accent-primary)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>Yatra Amount</span><span>₹{myReg.amountToBePaid || yatra.registrationFee}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>Yatra Amount</span><span>₹{myAmount}</span></div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--text-secondary)' }}>Paid</span><span style={{ color: 'var(--accent-success)' }}>₹{paidTotal}</span></div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: '600' }}><span style={{ color: 'var(--text-secondary)' }}>Remaining</span><span style={{ color: leftToPay > 0 ? 'var(--accent-danger)' : 'var(--accent-success)' }}>₹{leftToPay}</span></div>
             </div>
